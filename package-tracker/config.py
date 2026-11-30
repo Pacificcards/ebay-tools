@@ -31,7 +31,14 @@ ALLOWED_SENDERS = [
     ("Best Buy", "bestbuy.com", None),
     ("Walmart", "walmart.com", None),
     ("Macy's", "macys.com", None),
+    ("Amazon", "amazon.com", None),             # only orders to the UPS mailbox: DESTINATION_FILTERS
 ]
+
+# Retailers whose orders go to several addresses, and only one counts. An email from such a
+# retailer is read by Claude only if its body matches the pattern; everything else is dropped
+# unread (decided 2026-11-30: Amazon orders to the UPS mailbox, 3019 Ocean Park, Santa Monica;
+# Amazon emails show only "<name> - SANTA MONICA, CA", never the street).
+DESTINATION_FILTERS = {"Amazon": r"\bSANTA MONICA,\s*CA\b"}
 
 # Retailers to ignore even if allowed above.
 EXCLUDED_MERCHANTS: set[str] = set()
@@ -69,7 +76,7 @@ SUMMARY_EMAIL_SUBJECT = "Package Tracker"     # excluded from searches so the to
 OLD_SUMMARY_EMAIL_SUBJECTS = ["Order Task Tracker"]   # reports sent before the 2026-10-02 rename
 
 # Claude (headless Claude Code on the Pro subscription)
-EXTRACT_VERSION = 3                      # bump when the extraction schema/prompt/body cleaning changes -> cached rows re-read
+EXTRACT_VERSION = 4                      # bump when the extraction schema/prompt/body cleaning changes -> cached rows re-read
 EXTRACT_MODEL = "haiku"
 EXTRACT_BATCH_SIZE = 15                   # emails per Claude call
 EXTRACT_PARALLEL_CALLS = 4                # Claude calls run at the same time

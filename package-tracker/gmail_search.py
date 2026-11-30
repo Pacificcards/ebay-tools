@@ -124,10 +124,16 @@ def _body_text(payload) -> str:
             plain = _decode(data)
         elif part.get("mimeType") == "text/html" and not html_body:
             html_body = _decode(data)
+    # some senders (Costco) put raw HTML in the text/plain part: clean it as HTML
+    if _LOOKS_LIKE_HTML_RE.search(plain):
+        plain = _strip_html(plain)
     # some senders ship a stub text part ("We'll let you know when your items ship.")
     # next to the real HTML, so use whichever has more content
     plain, stripped = _clean(plain), _clean(_strip_html(html_body) if html_body else "")
     return plain if len(plain) >= len(stripped) else stripped
+
+
+_LOOKS_LIKE_HTML_RE = re.compile(r"<!--\[if|<(html|body|table|div|td|style)\b", re.I)
 
 
 # Marketing emails pad the hidden preview line ("Order Details Inside") with hundreds of
@@ -146,11 +152,20 @@ def _clean(text: str) -> str:
 
 def _strip_html(markup: str) -> str:
     markup = re.sub(r"(?is)<(script|style|head).*?</\1>", " ", markup)
+    markup = re.sub(r"(?s)<!--.*?-->", " ", markup)
+    # product image descriptions: some retailers (Walmart) show only a cut-off name in text
+    # ("Pokemon TCG: 30th Cele...") and the full name only in the image's alt text
+    markup = re.sub(r'(?is)<img\s[^>]*?alt="([^"]*)"[^>]*>', _keep_alt_text, markup)
     markup = re.sub(r"(?i)<br\s*/?>|</(p|div|tr|li|h\d)>", "\n", markup)
     # keep tracking link targets (they often live only in an href); drop other URLs,
     # which are mostly click-tracking noise that would eat the body-length cap
     markup = re.sub(r'(?is)<a\s[^>]*href="([^"]+)"[^>]*>(.*?)</a>', _keep_track_link, markup)
     return html.unescape(re.sub(r"<[^>]+>", " ", markup))
+
+
+def _keep_alt_text(m) -> str:
+    alt = html.unescape(m.group(1)).strip()
+    return f" {alt} \n" if len(alt.split()) >= 3 else " "
 
 
 def _keep_track_link(m) -> str:
@@ -161,6 +176,14 @@ def _keep_track_link(m) -> str:
     keep = ("track" in href.lower() and len(href) <= MAX_KEPT_LINK_CHARS
             and tasks_sync._trusted_url(html.unescape(href)))
     return f"{text} ({href})" if keep else text
+
+
+def wrong_destination(email: dict) -> bool:
+    """For retailers in DESTINATION_FILTERS: True when the body doesn't name the wanted
+    address, so the email is dropped before Claude reads it."""
+    merchant = normalize_merchant(email["sender_domain"], email["display_name"])
+    pattern = config.DESTINATION_FILTERS.get(merchant)
+    return bool(pattern) and not re.search(pattern, email.get("body") or "", re.I)
 
 
 def is_seller_mail(email: dict) -> bool:
@@ -175,7 +198,8 @@ def screen_signature() -> str:
     fingerprint are screened again, so filter/allow-list edits apply to past emails too."""
     settings = [config.ALLOWED_SENDERS, sorted(config.EXCLUDED_MERCHANTS), sorted(config.CARRIER_DOMAINS),
                 sorted(config.SELLER_PLATFORMS), config.SELLER_SUBJECT_PATTERNS,
-                config.NOISE_SUBJECT_PATTERNS, SHIPPING_SUBJECT_RE.pattern, ORDER_NUMBER_RE.pattern]
+                config.NOISE_SUBJECT_PATTERNS, SHIPPING_SUBJECT_RE.pattern, ORDER_NUMBER_RE.pattern,
+                config.DESTINATION_FILTERS]
     return hashlib.sha1(json.dumps(settings, default=str).encode()).hexdigest()[:12]
 
 

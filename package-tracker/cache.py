@@ -17,7 +17,17 @@ _RENAMED_TABLES = [("order_tracker_emails", "package_tracker_emails"),
 def connect():
     conn = psycopg2.connect(os.environ["SUPABASE_DB_URL"])
     migrate_names(conn)
+    migrate_columns(conn)
     return conn
+
+
+def migrate_columns(conn) -> None:
+    """Columns added after the tables were created; idempotent, so the code that needs a
+    column always ships with the change that adds it."""
+    with conn.cursor() as cur:
+        # what the tool last wrote to each task, to tell the user's edits apart (2026-11-30)
+        cur.execute("ALTER TABLE package_tracker_tasks ADD COLUMN IF NOT EXISTS written JSONB")
+    conn.commit()
 
 
 def migrate_names(conn) -> None:
@@ -76,22 +86,24 @@ def save(conn, rows: list[dict]) -> None:
 
 
 def load(conn, message_ids=(), order_numbers=(), trackings=()) -> list[dict]:
-    """Rows matching any of the given message ids, order numbers or tracking numbers."""
+    """Rows matching any of the given message ids, order numbers or tracking numbers.
+    Each row carries the EXTRACT_VERSION it was read under as "extract_version"."""
     with conn.cursor() as cur:
         cur.execute(
-            """SELECT extraction FROM package_tracker_emails
+            """SELECT extraction, extract_version FROM package_tracker_emails
                WHERE message_id = ANY(%s::text[]) OR order_number = ANY(%s::text[])
                   OR trackings && %s::text[]
                ORDER BY received_at""",
             (list(message_ids), list(order_numbers), list(trackings)),
         )
-        return [r[0] for r in cur.fetchall()]
+        return [{**r[0], "extract_version": r[1]} for r in cur.fetchall()]
 
 
 def load_links(conn) -> list[dict]:
     with conn.cursor() as cur:
-        cur.execute("SELECT task_id, merchant, order_number, tracking FROM package_tracker_tasks")
-        return [dict(zip(("task_id", "merchant", "order_number", "tracking"), r)) for r in cur.fetchall()]
+        cur.execute("SELECT task_id, merchant, order_number, tracking, written FROM package_tracker_tasks")
+        return [dict(zip(("task_id", "merchant", "order_number", "tracking", "written"), r))
+                for r in cur.fetchall()]
 
 
 def save_link(conn, task_id: str, link: dict) -> None:
@@ -102,4 +114,12 @@ def save_link(conn, task_id: str, link: dict) -> None:
                ON CONFLICT (task_id) DO UPDATE SET tracking = EXCLUDED.tracking""",
             (task_id, link["merchant"], link["order_number"], link["tracking"]),
         )
+    conn.commit()
+
+
+def save_record(conn, task_id: str, written: dict) -> None:
+    """What the tool wrote to a task (title, note lines, due state): next run's baseline."""
+    with conn.cursor() as cur:
+        cur.execute("UPDATE package_tracker_tasks SET written = %s WHERE task_id = %s",
+                    (Json(written), task_id))
     conn.commit()
