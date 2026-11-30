@@ -134,6 +134,27 @@ def amazon_shipments(body: str, raw: dict) -> list[dict]:
     return out
 
 
+def _compact(text: str | None) -> str:
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
+
+
+def check_against_email(email: dict, raw: dict) -> tuple[bool, dict]:
+    """Claude reads several emails per call and sometimes carries an order number, items or
+    a tracking number over from a neighbouring email (seen 2026-11-30: a Macy's email came back
+    with a Fanatics order number and items). Every order/tracking number must appear in the
+    email itself. Returns (consistent, raw with anything unverifiable removed)."""
+    text = _compact(f"{email.get('subject', '')} {email.get('body', '')}")
+    order_ok = not raw.get("order_number") or _compact(raw["order_number"]) in text
+    shipments = [s for s in raw.get("shipments", []) if _compact(s.get("tracking")) in text]
+    ok = order_ok and len(shipments) == len(raw.get("shipments", []))
+    if ok:
+        return True, raw
+    cleaned = {**raw, "shipments": shipments}
+    if not order_ok:            # the order number was borrowed, so the items likely were too
+        cleaned.update(order_number=None, items=[])
+    return False, cleaned
+
+
 def slug(name: str) -> str:
     """Item key for de-duplicating the same item across emails."""
     return re.sub(r"[^a-z0-9]", "", name.lower())[:30]

@@ -29,7 +29,8 @@ import config
 import gmail_search
 import google_auth
 from claude_cli import ClaudeError
-from extract import amazon_shipments, extract_batch, normalize_merchant, normalize_order_number
+from extract import (amazon_shipments, check_against_email, extract_batch, normalize_merchant,
+                     normalize_order_number)
 from orders import PACIFIC, build_orders
 from tasks_sync import TaskIndex, TasksClient, needs_lookup, plan_order, recheck_open_tasks
 
@@ -116,12 +117,18 @@ def _extract_all(conn, to_extract: list[dict]) -> tuple[int, list[str]]:
                         print(f"WARNING: Claude could not read an email: {exc}")
                         unreadable.append(batch[0]["subject"])
                     continue
-                rows = [{
-                    **_meta(e),
-                    "order_number": normalize_order_number(results[e["id"]].get("order_number")),
-                    "raw": _with_derived(e, results[e["id"]]),
-                } for e in batch if e["id"] in results]
-                unreadable += [e["subject"] for e in batch if e["id"] not in results]
+                rows = []
+                for e in batch:
+                    raw = results.get(e["id"])
+                    ok, checked = check_against_email(e, raw) if raw else (False, None)
+                    if not ok and len(batch) > 1:
+                        retry.append([e])          # left out, or mixed up with another email:
+                        continue                   # read it again on its own
+                    if raw is None:
+                        unreadable.append(e["subject"])
+                        continue
+                    rows.append({**_meta(e), "order_number": normalize_order_number(checked.get("order_number")),
+                                 "raw": _with_derived(e, checked)})
                 cache.save(conn, rows)
                 extracted += len(rows)
             batches = retry

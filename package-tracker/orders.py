@@ -104,7 +104,8 @@ def _apply_shipments(order: Order, raw: dict, ref: date, from_carrier: bool) -> 
         sh.carrier = s.get("carrier") or sh.carrier
         sh.tracking_url = s.get("tracking_url") or sh.tracking_url
         for name in s.get("items", []):
-            if name not in sh.items and not is_generic_item_name(name):
+            # the same item reworded (or once cut off, once in full) counts once
+            if slug(name) and slug(name) not in {slug(n) for n in sh.items} and not is_generic_item_name(name):
                 sh.items.append(name)
         state = sh.carrier_mail if from_carrier else sh.retailer
         state.apply(s.get("status", "other"), ref, s.get("delivered_on"),

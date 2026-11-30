@@ -917,5 +917,40 @@ class TestEditProtection(unittest.TestCase):
         self.assertEqual(got, {"a"})
 
 
+class TestBatchMixUps(unittest.TestCase):
+    """Claude sometimes carries facts over between emails of one batch (2026-11-30)."""
+
+    MACYS = {"subject": "Delivery update: your package is delayed",
+             "body": "Order #: 4815228909 | Tracking #: 1Z9R80500327584316 | Pokemon Ultra Premium Collection"}
+
+    def test_matching_extraction_passes(self):
+        from extract import check_against_email
+        raw = _raw(order_number="#4815228909", shipments=[_ship("1Z9R80500327584316")])
+        self.assertEqual(check_against_email(self.MACYS, raw), (True, raw))
+
+    def test_borrowed_order_number_and_items_are_dropped(self):
+        from extract import check_against_email
+        raw = _raw(order_number="279-6718-4964", items=[{"name": "Fanatics Mega Box", "qty": 6}],
+                   shipments=[_ship("1Z9R80500327584316")])
+        ok, cleaned = check_against_email(self.MACYS, raw)
+        self.assertFalse(ok)
+        self.assertEqual((cleaned["order_number"], cleaned["items"]), (None, []))
+        self.assertEqual(len(cleaned["shipments"]), 1)            # its own tracking number stays
+
+    def test_borrowed_tracking_number_is_dropped(self):
+        from extract import check_against_email
+        raw = _raw(order_number="4815228909", shipments=[_ship("1Z9R80500327584316"), _ship("1ZXJ16920327735570")])
+        ok, cleaned = check_against_email(self.MACYS, raw)
+        self.assertFalse(ok)
+        self.assertEqual([s["tracking"] for s in cleaned["shipments"]], ["1Z9R80500327584316"])
+        self.assertEqual(cleaned["order_number"], "4815228909")
+
+    def test_reworded_item_listed_once_per_package(self):
+        rows = [_row("2026-11-20", items=[], shipments=[_ship("1Z999", items=[
+            "Tie Dye Dumpling Novelty Toy for Kids and Adults Stress Relief Squeeze",
+            "Tie Dye Dumpling Novelty Toy for Kids and Adults - Stress Relief Squeeze"])])]
+        self.assertEqual(len(build_orders(rows)[K].shipments["1Z999"].items), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
