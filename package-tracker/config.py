@@ -32,6 +32,7 @@ ALLOWED_SENDERS = [
     ("Walmart", "walmart.com", None),
     ("Macy's", "macys.com", None),
     ("Amazon", "amazon.com", None),             # only orders to the UPS mailbox: DESTINATION_FILTERS
+    ("WhatNot", "whatnot.com", None),           # purchases only; the user's own shows/sales are seller mail
 ]
 
 # Retailers whose orders go to several addresses, and only one counts. An email from such a
@@ -50,12 +51,13 @@ CARRIER_DOMAINS = {"fedex.com", "ups.com", "usps.com", "dhl.com"}
 
 # The inbox also receives the user's SELLER mail (eBay/WhatNot sales, payouts, labels).
 # Subjects matching these never reach Claude; Claude's is_purchase check is the backstop.
-SELLER_PLATFORMS = {"eBay", "Fanatics Collect"}   # seller-mail filters apply only to these senders
+SELLER_PLATFORMS = {"eBay", "Fanatics Collect", "WhatNot"}   # seller-mail filters apply only to these senders
 SELLER_ACCOUNTS = ["pacificcardsco"]     # the user's own seller usernames: mail naming them is seller-side
 SELLER_SUBJECT_PATTERNS = [
     r"pacificcardsco", r"sent (you )?a message", r"^re:\s",
     r"you made the sale", r"\byou sold\b", r"\bsold\b.*\bship\b", r"ship (it )?(now|by)",
     r"\bpayout", r"labels? (are|is) ready", r"order is ready to ship", r"new order from", r"(message|question) from (a |your )?buyer", r"label (purchased|created)",
+    r"your whatnot show",
 ]
 
 # Subjects that are never purchase updates (checked on sender+subject, before any body is read)

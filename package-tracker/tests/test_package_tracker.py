@@ -952,5 +952,32 @@ class TestBatchMixUps(unittest.TestCase):
         self.assertEqual(len(build_orders(rows)[K].shipments["1Z999"].items), 1)
 
 
+class TestWhatNot(unittest.TestCase):
+    def _verdict(self, subject, domain="whatnot.com"):
+        import gmail_search as g
+        e = _email(domain, subject)
+        return ("excluded" if g.is_excluded(e) else "seller" if g.is_seller_mail(e)
+                else "read" if g.is_candidate(e) else "noise")
+
+    def test_purchase_emails_are_read(self):
+        self.assertEqual(self._verdict("Thank you for your purchase from blanton5 on Whatnot!"), "read")
+        self.assertEqual(self._verdict("An order from blanton5 was shipped!"), "read")
+
+    def test_own_show_summary_is_seller_mail(self):
+        self.assertEqual(self._verdict("Summary of your Whatnot show - CYBER MONDAY $1 STARTS Stadium Club Break Megas!"),
+                         "seller")
+
+    def test_own_account_name_is_not_an_item(self):
+        from extract import is_generic_item_name
+        self.assertTrue(is_generic_item_name("PacificCardsCo"))
+        rows = [_row("2026-12-01", domain="whatnot.com", merchant="WhatNot", order_number="1613900195",
+                     items=[{"name": "PacificCardsCo", "qty": 1}],
+                     shipments=[_ship("9334620762600384523487", carrier=None, eta_end="12-13")])]
+        (a,) = _plan(rows)
+        self.assertEqual(a.title, "Order #1613900195 - WhatNot")
+        self.assertEqual(a.notes.splitlines()[0], "USPS - 9334620762600384523487")
+        self.assertEqual(a.due, date(2026, 12, 13))
+
+
 if __name__ == "__main__":
     unittest.main()

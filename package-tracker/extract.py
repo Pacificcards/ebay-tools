@@ -107,8 +107,10 @@ _GENERIC_ITEM_RE = re.compile(r"(\d+\s*(x\s*)?)?(items?|products?|units?|pieces?
 
 
 def is_generic_item_name(name: str) -> bool:
-    """A count or placeholder ("6 Items", "Item") that Claude sometimes returns as a name."""
-    return bool(_GENERIC_ITEM_RE.fullmatch((name or "").strip(" .:-")))
+    """A count or placeholder ("6 Items", "Item") that Claude sometimes returns as a name, or
+    the user's own account name (WhatNot emails show "PacificCardsCo" where the item goes)."""
+    name = (name or "").strip(" .:-")
+    return bool(_GENERIC_ITEM_RE.fullmatch(name)) or name.lower() in {a.lower() for a in config.SELLER_ACCOUNTS}
 
 
 # Amazon shows no tracking number, only a "Track package" link carrying its own shipment id;
