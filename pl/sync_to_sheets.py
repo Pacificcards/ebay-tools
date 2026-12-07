@@ -212,6 +212,8 @@ def fetch_ad_fees(conn) -> list[list]:
                     (SELECT o.title FROM orders_raw o
                      WHERE o.listing_id = fl.resolved_listing_id
                      LIMIT 1),
+                    -- manual shipping entries: the description typed on the New Entries tab
+                    CASE WHEN fl.fee_type = 'SHIPPING_MANUAL' THEN NULLIF(fl.fee_type_description, '') END,
                     ''
                 ) AS title,
                 fl.billing_transaction_id,
@@ -497,6 +499,7 @@ def process_new_entries(doc: gspread.Spreadsheet) -> int:
         return 0
 
     _backfill_record_ids(ws, all_rows)
+    _backfill_shipping_descriptions(all_rows)
 
     today_str = date.today().isoformat()
     purchase_entries: list[dict] = []
@@ -601,6 +604,41 @@ def process_new_entries(doc: gspread.Spreadsheet) -> int:
         ws.batch_update(updates)
 
     return synced_count
+
+
+def _backfill_shipping_descriptions(all_rows: list[list]) -> None:
+    """Copy the New Entries description onto already-synced manual shipping rows.
+
+    Shipping entries made before the description was stored have a SHIP- record_id on the
+    New Entries tab but no description in order_fees. Fills only blank ones, so it never
+    overwrites anything. Best-effort: a failure here must not stop the sync.
+    """
+    pairs = []
+    for row in all_rows[1:]:
+        row = list(row) + [""] * (len(NEW_ENTRIES_HEADERS) - len(row))
+        record_id = row[_RECORD_ID_COL - 1].strip()
+        description = row[1].strip()
+        if record_id.startswith("SHIP-") and description:
+            pairs.append((description, record_id))
+    if not pairs:
+        return
+    try:
+        conn = get_connection()
+        try:
+            with conn, conn.cursor() as cur:
+                for description, record_id in pairs:
+                    cur.execute(
+                        """
+                        UPDATE order_fees SET fee_type_description = %s
+                        WHERE billing_transaction_id = %s AND fee_type = 'SHIPPING_MANUAL'
+                          AND COALESCE(fee_type_description, '') = ''
+                        """,
+                        (description, record_id),
+                    )
+        finally:
+            conn.close()
+    except Exception as e:
+        print(f"  [new_entries] could not backfill shipping descriptions: {e}")
 
 
 def _delete_manual_entry(record_id: str) -> tuple[bool, str]:
@@ -744,14 +782,15 @@ def _insert_manual_shipping(entries: list[dict]) -> dict[int, str]:
                         """
                         INSERT INTO order_fees (
                             billing_transaction_id, transaction_date, fee_type,
-                            booking_entry, amount, group_name
-                        ) VALUES (%s, %s, 'SHIPPING_MANUAL', 'DEBIT', %s, %s)
+                            booking_entry, amount, group_name, fee_type_description
+                        ) VALUES (%s, %s, 'SHIPPING_MANUAL', 'DEBIT', %s, %s, %s)
                         """,
                         (
                             txn_id,
                             entry["purchase_date"],
                             entry["total_cost"],
                             entry["group_name"],
+                            entry["description"] or None,
                         ),
                     )
                     synced[i] = txn_id
