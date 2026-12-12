@@ -25,7 +25,10 @@ CREATE TABLE IF NOT EXISTS package_tracker_tasks (
     merchant      TEXT NOT NULL,
     order_number  TEXT NOT NULL,
     tracking      TEXT,
-    created_at    TIMESTAMPTZ DEFAULT NOW()
+    created_at    TIMESTAMPTZ DEFAULT NOW(),
+    -- what the tool last wrote (title, note lines, due state), to detect the user's edits;
+    -- added by cache.migrate_columns() on existing databases
+    written       JSONB
 );
 
 CREATE INDEX IF NOT EXISTS package_tracker_tasks_order_idx ON package_tracker_tasks (merchant, order_number);

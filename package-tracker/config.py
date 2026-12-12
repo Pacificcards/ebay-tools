@@ -31,7 +31,15 @@ ALLOWED_SENDERS = [
     ("Best Buy", "bestbuy.com", None),
     ("Walmart", "walmart.com", None),
     ("Macy's", "macys.com", None),
+    ("Amazon", "amazon.com", None),             # only orders to the UPS mailbox: DESTINATION_FILTERS
+    ("WhatNot", "whatnot.com", None),           # purchases only; the user's own shows/sales are seller mail
 ]
+
+# Retailers whose orders go to several addresses, and only one counts. An email from such a
+# retailer is read by Claude only if its body matches the pattern; everything else is dropped
+# unread (decided 2026-11-30: Amazon orders to the UPS mailbox, 3019 Ocean Park, Santa Monica;
+# Amazon emails show only "<name> - SANTA MONICA, CA", never the street).
+DESTINATION_FILTERS = {"Amazon": r"\bSANTA MONICA,\s*CA\b"}
 
 # Retailers to ignore even if allowed above.
 EXCLUDED_MERCHANTS: set[str] = set()
@@ -43,12 +51,13 @@ CARRIER_DOMAINS = {"fedex.com", "ups.com", "usps.com", "dhl.com"}
 
 # The inbox also receives the user's SELLER mail (eBay/WhatNot sales, payouts, labels).
 # Subjects matching these never reach Claude; Claude's is_purchase check is the backstop.
-SELLER_PLATFORMS = {"eBay", "Fanatics Collect"}   # seller-mail filters apply only to these senders
+SELLER_PLATFORMS = {"eBay", "Fanatics Collect", "WhatNot"}   # seller-mail filters apply only to these senders
 SELLER_ACCOUNTS = ["pacificcardsco"]     # the user's own seller usernames: mail naming them is seller-side
 SELLER_SUBJECT_PATTERNS = [
     r"pacificcardsco", r"sent (you )?a message", r"^re:\s",
     r"you made the sale", r"\byou sold\b", r"\bsold\b.*\bship\b", r"ship (it )?(now|by)",
     r"\bpayout", r"labels? (are|is) ready", r"order is ready to ship", r"new order from", r"(message|question) from (a |your )?buyer", r"label (purchased|created)",
+    r"your whatnot show",
 ]
 
 # Subjects that are never purchase updates (checked on sender+subject, before any body is read)
@@ -69,7 +78,7 @@ SUMMARY_EMAIL_SUBJECT = "Package Tracker"     # excluded from searches so the to
 OLD_SUMMARY_EMAIL_SUBJECTS = ["Order Task Tracker"]   # reports sent before the 2026-10-02 rename
 
 # Claude (headless Claude Code on the Pro subscription)
-EXTRACT_VERSION = 3                      # bump when the extraction schema/prompt/body cleaning changes -> cached rows re-read
+EXTRACT_VERSION = 5                      # bump when the extraction schema/prompt/body cleaning changes -> cached rows re-read
 EXTRACT_MODEL = "haiku"
 EXTRACT_BATCH_SIZE = 15                   # emails per Claude call
 EXTRACT_PARALLEL_CALLS = 4                # Claude calls run at the same time

@@ -119,6 +119,14 @@ class TestFetchAdFees(unittest.TestCase):
         category = sql.split("AS category")[0].rsplit("WHEN fl.is_order_refund", 1)[1]
         self.assertIn("'Order Refund'", category)
 
+    def test_manual_shipping_description_shown_as_title(self):
+        """A manual shipping row has no listing/order, so its title is the description the
+        user typed (stored in fee_type_description)."""
+        sql = self._ad_fees_sql()
+        title = sql.split("AS title")[0]
+        self.assertIn("fl.fee_type_description", title)
+        self.assertIn("'SHIPPING_MANUAL'", title.rsplit("fl.fee_type_description", 1)[0][-80:])
+
     def test_ad_fees_has_eleven_columns_ending_in_gross_refund(self):
         self.assertEqual(sts.AD_FEES_HEADERS[-1], "gross_refund")
         self.assertEqual(len(sts.AD_FEES_HEADERS), 11)
@@ -639,6 +647,43 @@ class TestAnalyticsAppSeparation(unittest.TestCase):
 
     def test_only_two_tabs_defined(self):
         self.assertIn("tab_mc, tab_dive = st.tabs(", self._source())
+
+
+
+class TestShippingDescription(unittest.TestCase):
+
+    def test_insert_manual_shipping_stores_description(self):
+        conn = _make_conn([])
+        with patch.object(sts, "get_connection", return_value=conn):
+            sts._insert_manual_shipping([{
+                "purchase_date": "2026-12-01", "description": "Pirateship label A",
+                "total_cost": "6.02", "group_name": "Some Group"}])
+        cur = conn.cursor.return_value.__enter__.return_value
+        insert = [c for c in cur.execute.call_args_list if "INSERT INTO order_fees" in c[0][0]][0]
+        self.assertIn("fee_type_description", insert[0][0])
+        self.assertIn("Pirateship label A", insert[0][1])
+
+    def test_backfill_only_touches_ship_rows_with_description(self):
+        conn = _make_conn([])
+        rows = [
+            list(sts.NEW_ENTRIES_HEADERS),
+            ["12/1/2026", "Label A", "shipping", "6.02", "", "", "G", "Synced", "SHIP-aaa"],
+            ["12/1/2026", "A purchase", "purchase", "5", "", "", "G", "Synced", "742"],
+            ["12/1/2026", "", "shipping", "6.02", "", "", "G", "Synced", "SHIP-bbb"],
+        ]
+        with patch.object(sts, "get_connection", return_value=conn):
+            sts._backfill_shipping_descriptions(rows)
+        cur = conn.cursor.return_value.__enter__.return_value
+        updates = [c for c in cur.execute.call_args_list if "UPDATE order_fees" in c[0][0]]
+        self.assertEqual(len(updates), 1)
+        self.assertEqual(updates[0][0][1], ("Label A", "SHIP-aaa"))
+        self.assertIn("COALESCE(fee_type_description, '') = ''", updates[0][0][0])  # never overwrites
+
+    def test_backfill_failure_does_not_raise(self):
+        rows = [list(sts.NEW_ENTRIES_HEADERS),
+                ["12/1/2026", "Label A", "shipping", "6.02", "", "", "G", "Synced", "SHIP-aaa"]]
+        with patch.object(sts, "get_connection", side_effect=RuntimeError("db down")):
+            sts._backfill_shipping_descriptions(rows)  # must not raise
 
 
 if __name__ == "__main__":

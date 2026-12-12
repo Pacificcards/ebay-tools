@@ -84,7 +84,7 @@ class TestMerchant(unittest.TestCase):
         self.assertEqual(normalize_merchant("members.ebay.com", "cardshop99", "cardshop99"), "eBay")
 
     def test_unlisted_sender_is_not_a_merchant(self):
-        self.assertIsNone(normalize_merchant("amazon.com", "Amazon.com", "Amazon"))
+        self.assertIsNone(normalize_merchant("walgreens.com", "Walgreens", "Walgreens"))
         self.assertIsNone(normalize_merchant("info6.citi.com", "Costco Anywhere Visa", None))
 
     def test_subdomain_on_allow_list(self):
@@ -108,7 +108,7 @@ class TestMerchant(unittest.TestCase):
 
 class TestBuildOrders(unittest.TestCase):
     def test_excluded_merchant_dropped(self):
-        rows = [_row("2026-09-20", domain="amazon.com", merchant="Amazon")]
+        rows = [_row("2026-09-20", domain="walgreens.com", merchant="Walgreens")]
         self.assertEqual(build_orders(rows), {})
 
     def test_seller_mail_dropped(self):
@@ -282,9 +282,15 @@ class TestNeedsLookup(unittest.TestCase):
         o = self._order(eta_end="10-20")
         self.assertTrue(needs_lookup(o, o.shipments["1Z999"], _index([])))
 
-    def test_delivered_never_looked_up(self):
-        o = self._order(status="delivered")
+    def test_carrier_reported_delivery_never_looked_up(self):
+        o = build_orders([_row("2026-09-20", shipments=[_ship("1Z999")]),
+                          _row("2026-09-22", domain="ups.com", merchant=None, order_number=None, items=[],
+                               shipments=[_ship("1Z999", status="delivered")])])[K]
         self.assertFalse(needs_lookup(o, o.shipments["1Z999"], _index([])))
+
+    def test_retailer_only_delivery_still_checked_with_carrier(self):
+        o = self._order(status="delivered")
+        self.assertTrue(needs_lookup(o, o.shipments["1Z999"], _index([])))
 
     def test_cancelled_never_looked_up(self):
         o = build_orders([_row("2026-09-20", shipments=[_ship("1Z999")]),
@@ -385,7 +391,7 @@ class TestFormat(unittest.TestCase):
         o = self._order(items=[{"name": "Chrome Hobby Box", "qty": 2}])[K]
         title, notes = render(o, None, 1, 1, None)
         self.assertEqual(title, "2x Chrome Hobby Box - Topps")
-        self.assertEqual(notes.splitlines(), ["A-1001", "Sep 20, 2026"])
+        self.assertEqual(notes.splitlines(), ["A-1001 - Topps", "Sep 20, 2026"])
 
     def test_shipped_layout(self):
         orders = self._order(merchant="eBay", domain="ebay.com", order_number="01-15070-33009",
@@ -395,9 +401,9 @@ class TestFormat(unittest.TestCase):
         title, notes = render(o, o.shipments["9400111899223197428490"], 1, 1, None)
         self.assertEqual(title, "Mew VMAX 114/264 NEAR MINT - eBay")
         self.assertEqual(notes.splitlines(), [
-            "9400111899223197428490",
+            "USPS - 9400111899223197428490",
             "https://tools.usps.com/go/TrackConfirmAction?tLabels=9400111899223197428490",
-            "01-15070-33009",
+            "01-15070-33009 - eBay",
         ])
 
     def test_status_line_on_top_and_package_suffix(self):
@@ -431,10 +437,14 @@ class TestReviewFixes(unittest.TestCase):
         sh = build_orders(rows)[K].shipments["1Z999"]
         self.assertEqual((sh.status, sh.delivered_on), ("delivered", date(2026, 9, 24)))
 
-    def test_untracked_delivered_email_ignored_for_multi_package(self):
+    def test_untracked_delivered_email_marks_every_open_package_without_carrier_info(self):
         rows = [_row("2026-09-22", shipments=[_ship("1Z111"), _ship("1Z222")]),
+                _row("2026-09-23", domain="ups.com", merchant=None, order_number=None, items=[],
+                     shipments=[_ship("1Z222", status="in_transit", eta_end="09-28")]),
                 _row("2026-09-24", items=[], status="delivered", shipments=[])]
-        self.assertTrue(all(s.status != "delivered" for s in build_orders(rows)[K].shipments.values()))
+        shipments = build_orders(rows)[K].shipments
+        self.assertEqual(shipments["1Z111"].status, "delivered")
+        self.assertEqual(shipments["1Z222"].status, "in_transit")      # UPS has its own info
 
     def test_untrusted_tracking_url_dropped(self):
         from orders import Shipment
@@ -609,6 +619,365 @@ class TestRecheckOpenTasks(unittest.TestCase):
         order = Order("279-6718-4964", "Fanatics", date(2026, 10, 28))
         title, _ = tasks_sync.render(order, None, 1, 1, None)
         self.assertTrue(title.startswith(tasks_sync.NO_ITEMS_TITLE_PREFIX))
+
+
+# ── 2026-11-30 changes ───────────────────────────────────────────────────────
+
+def _ups(date_str, tracking="1Z999", **ship):
+    return _row(date_str, domain="ups.com", merchant=None, order_number=None, items=[],
+                shipments=[_ship(tracking, **ship)])
+
+
+class TestStatusPrecedence(unittest.TestCase):
+    """#1: live lookup > carrier email (when at least as recent) > latest retailer email."""
+
+    def test_carrier_email_beats_older_retailer_email(self):
+        rows = [_row("2026-11-20", shipments=[_ship("1Z999", eta_end="11-25")]),
+                _ups("2026-11-22", status="delayed", eta_end="11-27")]
+        sh = build_orders(rows)[K].shipments["1Z999"]
+        self.assertEqual((sh.status, sh.eta, sh.status_source), ("delayed", date(2026, 11, 27), "carrier"))
+
+    def test_carrier_email_beats_retailer_email_of_the_same_day(self):
+        rows = [_ups("2026-11-22", status="out_for_delivery"),
+                _row("2026-11-20", shipments=[_ship("1Z999")]),
+                _row("2026-11-22", items=[], status="shipped", shipments=[_ship("1Z999", status="in_transit")])]
+        self.assertEqual(build_orders(rows)[K].shipments["1Z999"].status, "out_for_delivery")
+
+    def test_newer_retailer_email_beats_stale_carrier_email(self):
+        rows = [_row("2026-11-20", shipments=[_ship("1Z999")]),
+                _ups("2026-11-21", status="in_transit"),
+                _row("2026-11-24", items=[], status="delivered", shipments=[])]
+        sh = build_orders(rows)[K].shipments["1Z999"]
+        self.assertEqual((sh.status, sh.delivered_on), ("delivered", date(2026, 11, 24)))
+
+    def test_carrier_delivered_is_final(self):
+        rows = [_row("2026-11-20", shipments=[_ship("1Z999")]),
+                _ups("2026-11-22", status="delivered"),
+                _row("2026-11-23", items=[], status="shipped", shipments=[_ship("1Z999", status="in_transit")])]
+        self.assertEqual(build_orders(rows)[K].shipments["1Z999"].status, "delivered")
+
+    def test_untracked_out_for_delivery_updates_the_package(self):
+        rows = [_row("2026-11-20", shipments=[_ship("1Z999", eta_end="11-28")]),
+                _row("2026-11-24", items=[], status="out_for_delivery", shipments=[])]
+        (a,) = _plan(rows)
+        self.assertEqual(a.due, date(2026, 11, 24))
+
+    def test_untracked_new_date_updates_the_package(self):
+        rows = [_row("2026-11-20", shipments=[_ship("1Z999", eta_end="11-25")]),
+                _row("2026-11-22", items=[], status="delayed", eta_end="12-02", shipments=[])]
+        (a,) = _plan(rows)
+        self.assertEqual(a.due, date(2026, 12, 2))
+
+    def test_non_status_email_does_not_outrank_carrier(self):
+        rows = [_row("2026-11-20", shipments=[_ship("1Z999")]),
+                _ups("2026-11-22", status="out_for_delivery"),
+                _row("2026-11-23", items=[], status="other", shipments=[_ship("1Z999", status="other")])]
+        self.assertEqual(build_orders(rows)[K].shipments["1Z999"].status, "out_for_delivery")
+
+    def test_lookup_in_transit_overrides_retailer_delivered(self):
+        rows = [_row("2026-11-20", shipments=[_ship("383881342851", carrier="FedEx", status="delivered")])]
+        task = _task("Retailer: Topps\nOrderRef: A-1001\nTrackingRef: 383881342851")
+        (a,) = _plan(rows, [task], lookups={"383881342851": {"eta": date(2026, 11, 26), "delivered_on": None}})
+        self.assertEqual(a.due, date(2026, 11, 26))
+        self.assertNotIn("Delivered", a.notes)
+
+    def test_lookup_eta_beats_email_out_for_delivery(self):
+        rows = [_row("2026-11-20", shipments=[_ship("383881342851", carrier="FedEx", status="out_for_delivery")])]
+        (a,) = _plan(rows, lookups={"383881342851": {"eta": date(2026, 11, 21), "delivered_on": None}})
+        self.assertEqual(a.due, date(2026, 11, 21))
+
+
+class TestItemNames(unittest.TestCase):
+    """#2: item names that went missing (Costco), were cut off (Walmart) or generic (Fanatics)."""
+
+    @staticmethod
+    def _payload(plain=None, markup=None):
+        import base64
+        enc = lambda t: base64.urlsafe_b64encode(t.encode()).decode()
+        parts = []
+        if plain is not None:
+            parts.append({"mimeType": "text/plain", "body": {"data": enc(plain)}})
+        if markup is not None:
+            parts.append({"mimeType": "text/html", "body": {"data": enc(markup)}})
+        return {"mimeType": "multipart/alternative", "parts": parts}
+
+    def test_html_in_the_plain_text_part_is_cleaned_as_html(self):
+        import gmail_search as g
+        css = "<style>.x{color:red}</style>" * 400
+        plain = (f'<!--[if gte mso 9]><style>.a{{b:c}}</style><![endif]-->{css}<table><tr><td>'
+                 "AMC Theatres - Two Movie Tickets</td></tr></table>")
+        text = g._body_text(self._payload(plain=plain, markup="<p>short</p>"))
+        self.assertIn("AMC Theatres", text[:config.EMAIL_BODY_MAX_CHARS])
+        self.assertNotIn("color:red", text)
+
+    def test_product_image_alt_text_is_kept(self):
+        import gmail_search as g
+        markup = ('<p>Pokemon TCG: 30th Cele... + 1 item</p>'
+                  '<img src="x.png" alt="quantity 2 item Pokemon TCG 30th Celebration 4 pack Tin 2ct Bundle">'
+                  '<img src="logo.png" alt="Walmart">')
+        text = g._body_text(self._payload(markup=markup))
+        self.assertIn("Pokemon TCG 30th Celebration 4 pack Tin 2ct Bundle", text)
+        self.assertNotIn("Walmart", text)                     # short alt text (logos, icons) dropped
+
+    def test_generic_names_are_not_items(self):
+        from extract import is_generic_item_name
+        for name in ["Item", "6 Items", "2 items:", "6x Item"]:
+            self.assertTrue(is_generic_item_name(name), name)
+        self.assertFalse(is_generic_item_name("2026 Topps Chrome Football Factory Sealed Mega Box"))
+
+    def test_later_email_supplies_items_when_first_only_had_a_count(self):
+        rows = [_row("2026-11-03", items=[{"name": "Item", "qty": 6}]),
+                _row("2026-11-19", items=[{"name": "2026 Topps Chrome Football Mega Box", "qty": 6}])]
+        (a,) = _plan(rows)
+        self.assertEqual(a.title, "6x 2026 Topps Chrome Football Mega Box - Topps")
+
+
+class TestNotesFormat(unittest.TestCase):
+    """#3 order line with retailer, #4 carrier before the tracking number."""
+
+    def _notes(self, tracking, carrier):
+        o = build_orders([_row("2026-11-20", shipments=[_ship(tracking, carrier=carrier)])])[K]
+        return render(o, o.shipments[tracking], 1, 1, None)[1].splitlines()
+
+    def test_fedex_is_abbreviated(self):
+        self.assertEqual(self._notes("395412345678", "FedEx Ground")[0], "Fd - 395412345678")
+
+    def test_carrier_inferred_from_tracking_format(self):
+        self.assertEqual(self._notes("1ZXJ16920327735570", None)[0], "UPS - 1ZXJ16920327735570")
+        self.assertEqual(self._notes("9400111899223197428490", None)[0], "USPS - 9400111899223197428490")
+        self.assertEqual(self._notes("395412345678", None)[0], "Fd - 395412345678")
+        self.assertEqual(self._notes("XYZ123", None)[0], "XYZ123")          # unknown: number alone
+
+    def test_other_named_carrier_kept_as_written(self):
+        self.assertEqual(self._notes("D10011223344", "OnTrac")[0], "OnTrac - D10011223344")
+
+    def test_inferred_carrier_gets_a_tracking_link(self):
+        self.assertTrue(self._notes("1ZXJ16920327735570", None)[1].startswith("https://www.ups.com/"))
+
+    def test_order_line_has_retailer(self):
+        self.assertEqual(self._notes("1Z999", "UPS")[-1], "A-1001 - Topps")
+
+
+class TestAmazon(unittest.TestCase):
+    AMZ = ("Amazon", "112-6132311-7642613")
+    LINK = ("https://www.amazon.com/progress-tracker/package?_encoding=UTF8&orderId=112-6132311-7642613"
+            "&packageIndex=0&shipmentId=N4XMYCpp0&vt=NOTIFICATIONS&ref_=p_btn_fed_track_package")
+
+    def _email(self, body):
+        return {"sender_domain": "shipment-tracking.amazon.com", "display_name": "Amazon.com", "body": body}
+
+    def test_only_orders_to_santa_monica_are_read(self):
+        import gmail_search as g
+        self.assertFalse(g.wrong_destination(self._email("Arriving Monday | Pacific - SANTA MONICA, CA - On behalf of Pacific Cards Co")))
+        self.assertTrue(g.wrong_destination(self._email("Arriving tomorrow | Peter - LOS ANGELES, CA")))
+        self.assertTrue(g.wrong_destination(self._email("Peter - LOS ANGELES, CA - On behalf of Pacific Cards Co")))
+
+    def test_other_retailers_are_not_address_filtered(self):
+        import gmail_search as g
+        self.assertFalse(g.wrong_destination({"sender_domain": "s.fanatics.com", "display_name": "", "body": "x"}))
+
+    def test_track_link_becomes_the_package(self):
+        from extract import amazon_shipments
+        raw = {"items": [{"name": "Pokemon TCG: 30th Celebration Booster Bundle", "qty": 1}], "status": "shipped",
+               "eta_start": None, "eta_end": "11-30"}
+        (sh,) = amazon_shipments(f"Order # | 112-6132311-7642613 | Track package | {self.LINK} | ", raw)
+        self.assertEqual(sh["tracking"], "AMZ-N4XMYCpp0")
+        self.assertNotIn("ref_=", sh["tracking_url"])
+        self.assertEqual(sh["eta_end"], "11-30")
+
+    def test_amazon_task_notes(self):
+        from extract import amazon_shipments
+        raw = _raw(merchant="Amazon", order_number="112-6132311-7642613", status="shipped",
+                   items=[{"name": "Booster Bundle", "qty": 1}])
+        raw["shipments"] = amazon_shipments(self.LINK, raw)
+        row = {"message_id": "m1", "received": "2026-11-27T10:00:00-08:00",
+               "sender_domain": "shipment-tracking.amazon.com", "display_name": "Amazon.com", "subject": "", "raw": raw}
+        o = build_orders([row])[self.AMZ]
+        notes = render(o, o.shipments["AMZ-N4XMYCpp0"], 1, 1, None)[1].splitlines()
+        self.assertTrue(notes[0].startswith("Amazon - https://www.amazon.com/progress-tracker/package?"))
+        self.assertEqual(notes[1], "112-6132311-7642613 - Amazon")
+        self.assertEqual(carrier_lookup.carrier_of("AMZ-N4XMYCpp0", "Amazon"), None)   # no carrier lookup
+
+
+class TestEditProtection(unittest.TestCase):
+    """#5: the user's title, note lines and due date survive later runs."""
+
+    LINK = "Retailer: Topps\nOrderRef: A-1001\nTrackingRef: 1Z999"
+
+    def _first(self, rows, **task_kw):
+        """Run once on a task that has no record yet (pre-rollout), return (task, record)."""
+        task = _task(self.LINK, **task_kw)
+        (a,) = _plan(rows, [task])
+        return self._applied(task, a), a.record
+
+    @staticmethod
+    def _applied(task, action):
+        out = dict(task, title=action.title, notes=action.notes)
+        out.pop("due", None)
+        if action.due:
+            out["due"] = f"{action.due}T00:00:00.000Z"
+        return out
+
+    def _again(self, rows, task, record, lookups=None):
+        task = dict(task)
+        task["_link"] = {**task["_link"], "written": record}
+        (a,) = _plan(rows, [task], lookups)
+        return a
+
+    ROWS = [_row("2026-11-20", shipments=[_ship("1Z999", eta_end="11-26")])]
+
+    def test_unrecorded_task_is_tool_owned_once(self):
+        task, record = self._first(self.ROWS, title="old title", notes="1Z999\nA-1001\nmy note", due="2026-11-01")
+        self.assertEqual(task["title"], "Chrome Box - Topps")
+        self.assertEqual(task["notes"].splitlines(),
+                         ["UPS - 1Z999", "https://www.ups.com/track?tracknum=1Z999", "A-1001 - Topps", "my note"])
+        self.assertEqual(task["due"][:10], "2026-11-26")
+        self.assertIsNotNone(record)
+
+    def test_first_run_keeps_a_link_the_user_pasted(self):
+        task, _ = self._first(self.ROWS, notes="1Z999\nhttps://www.ups.com/track?tracknum=1Z999\nA-1001\n"
+                                               "https://example.com/my-invoice")
+        self.assertEqual(task["notes"].splitlines()[-1], "https://example.com/my-invoice")
+        self.assertEqual(task["notes"].count("ups.com"), 1)
+
+    def test_user_title_is_kept_for_good(self):
+        task, record = self._first(self.ROWS)
+        task["title"] = "Midnight boxes for Dave"
+        a = self._again(self.ROWS, task, record)
+        self.assertEqual(a.title, "Midnight boxes for Dave")
+        self.assertTrue(a.record["title_locked"])
+
+    def test_added_note_line_survives_a_status_change(self):
+        task, record = self._first(self.ROWS)
+        task["notes"] += "\nleave at front desk"
+        delivered = self.ROWS + [_ups("2026-11-25", status="delivered")]
+        a = self._again(delivered, task, record)
+        self.assertEqual(a.notes.splitlines()[0], "Delivered Nov 25")
+        self.assertEqual(a.notes.splitlines()[-1], "leave at front desk")
+
+    def test_edited_tool_line_is_not_put_back(self):
+        task, record = self._first(self.ROWS)
+        task["notes"] = task["notes"].replace("A-1001 - Topps", "A-1001 - Topps (Dave's)")
+        a = self._again(self.ROWS, task, record)
+        self.assertIn("A-1001 - Topps (Dave's)", a.notes.splitlines())
+        self.assertNotIn("A-1001 - Topps", a.notes.splitlines())
+        self.assertEqual(a.kind, "unchanged")
+
+    def test_unchanged_task_with_record_is_not_rewritten(self):
+        task, record = self._first(self.ROWS)
+        a = self._again(self.ROWS, task, record)
+        self.assertEqual((a.kind, a.record_changed), ("unchanged", False))
+
+    def test_user_due_stands_without_new_carrier_info(self):
+        task, record = self._first(self.ROWS)
+        task["due"] = "2026-12-05T00:00:00.000Z"
+        later = self.ROWS + [_row("2026-11-22", items=[], status="delayed", eta_end="11-28", shipments=[])]
+        a = self._again(later, task, record)                    # retailer news doesn't release it
+        self.assertEqual(a.due, date(2026, 12, 5))
+        b = self._again(later, self._applied(task, a), a.record)
+        self.assertEqual(b.due, date(2026, 12, 5))
+
+    def test_user_due_released_by_carrier_email(self):
+        task, record = self._first(self.ROWS)
+        task["due"] = "2026-12-05T00:00:00.000Z"
+        a = self._again(self.ROWS, task, record)
+        news = self.ROWS + [_ups("2026-11-24", status="in_transit", eta_end="11-27")]
+        b = self._again(news, self._applied(task, a), a.record)
+        self.assertEqual(b.due, date(2026, 11, 27))
+
+    def test_user_due_released_only_by_a_changed_lookup_eta(self):
+        rows = [_row("2026-11-20", shipments=[_ship("1Z999", carrier="FedEx")])]
+        same = {"1Z999": {"eta": date(2026, 11, 26), "delivered_on": None}}
+        task = _task(self.LINK)
+        (first,) = _plan(rows, [task], same)
+        task = self._applied(task, first)
+        task["due"] = "2026-12-05T00:00:00.000Z"
+        a = self._again(rows, task, first.record, same)
+        self.assertEqual(a.due, date(2026, 12, 5))                # same ETA every run: not news
+        b = self._again(rows, self._applied(task, a), a.record, {})
+        self.assertEqual(b.due, date(2026, 12, 5))                # lookup failed this run: not news
+        moved = {"1Z999": {"eta": date(2026, 11, 29), "delivered_on": None}}
+        c = self._again(rows, self._applied(task, b), b.record, moved)
+        self.assertEqual(c.due, date(2026, 11, 29))
+
+    def test_user_due_released_by_delivery(self):
+        task, record = self._first(self.ROWS)
+        task["due"] = "2026-12-05T00:00:00.000Z"
+        a = self._again(self.ROWS, task, record)
+        done = self.ROWS + [_row("2026-11-25", items=[], status="delivered", shipments=[])]
+        b = self._again(done, self._applied(task, a), a.record)
+        self.assertEqual(b.due, date(2026, 11, 25))
+
+    def test_unrecorded_tasks_are_rechecked(self):
+        import tasks_sync
+        now = datetime(2026, 11, 30, 12, tzinfo=PACIFIC)
+        tasks = [{"id": "a", "title": "Box - Topps", "status": "needsAction", "updated": "2026-11-29T00:00:00.000Z"},
+                 {"id": "b", "title": "Box - Topps", "status": "needsAction", "updated": "2026-11-29T00:00:00.000Z"}]
+        got = {t["id"] for t in tasks_sync.recheck_open_tasks(tasks, now, {"a"})}
+        self.assertEqual(got, {"a"})
+
+
+class TestBatchMixUps(unittest.TestCase):
+    """Claude sometimes carries facts over between emails of one batch (2026-11-30)."""
+
+    MACYS = {"subject": "Delivery update: your package is delayed",
+             "body": "Order #: 4815228909 | Tracking #: 1Z9R80500327584316 | Pokemon Ultra Premium Collection"}
+
+    def test_matching_extraction_passes(self):
+        from extract import check_against_email
+        raw = _raw(order_number="#4815228909", shipments=[_ship("1Z9R80500327584316")])
+        self.assertEqual(check_against_email(self.MACYS, raw), (True, raw))
+
+    def test_borrowed_order_number_and_items_are_dropped(self):
+        from extract import check_against_email
+        raw = _raw(order_number="279-6718-4964", items=[{"name": "Fanatics Mega Box", "qty": 6}],
+                   shipments=[_ship("1Z9R80500327584316")])
+        ok, cleaned = check_against_email(self.MACYS, raw)
+        self.assertFalse(ok)
+        self.assertEqual((cleaned["order_number"], cleaned["items"]), (None, []))
+        self.assertEqual(len(cleaned["shipments"]), 1)            # its own tracking number stays
+
+    def test_borrowed_tracking_number_is_dropped(self):
+        from extract import check_against_email
+        raw = _raw(order_number="4815228909", shipments=[_ship("1Z9R80500327584316"), _ship("1ZXJ16920327735570")])
+        ok, cleaned = check_against_email(self.MACYS, raw)
+        self.assertFalse(ok)
+        self.assertEqual([s["tracking"] for s in cleaned["shipments"]], ["1Z9R80500327584316"])
+        self.assertEqual(cleaned["order_number"], "4815228909")
+
+    def test_reworded_item_listed_once_per_package(self):
+        rows = [_row("2026-11-20", items=[], shipments=[_ship("1Z999", items=[
+            "Tie Dye Dumpling Novelty Toy for Kids and Adults Stress Relief Squeeze",
+            "Tie Dye Dumpling Novelty Toy for Kids and Adults - Stress Relief Squeeze"])])]
+        self.assertEqual(len(build_orders(rows)[K].shipments["1Z999"].items), 1)
+
+
+class TestWhatNot(unittest.TestCase):
+    def _verdict(self, subject, domain="whatnot.com"):
+        import gmail_search as g
+        e = _email(domain, subject)
+        return ("excluded" if g.is_excluded(e) else "seller" if g.is_seller_mail(e)
+                else "read" if g.is_candidate(e) else "noise")
+
+    def test_purchase_emails_are_read(self):
+        self.assertEqual(self._verdict("Thank you for your purchase from blanton5 on Whatnot!"), "read")
+        self.assertEqual(self._verdict("An order from blanton5 was shipped!"), "read")
+
+    def test_own_show_summary_is_seller_mail(self):
+        self.assertEqual(self._verdict("Summary of your Whatnot show - CYBER MONDAY $1 STARTS Stadium Club Break Megas!"),
+                         "seller")
+
+    def test_own_account_name_is_not_an_item(self):
+        from extract import is_generic_item_name
+        self.assertTrue(is_generic_item_name("PacificCardsCo"))
+        rows = [_row("2026-12-01", domain="whatnot.com", merchant="WhatNot", order_number="1613900195",
+                     items=[{"name": "PacificCardsCo", "qty": 1}],
+                     shipments=[_ship("9334620762600384523487", carrier=None, eta_end="12-13")])]
+        (a,) = _plan(rows)
+        self.assertEqual(a.title, "Order #1613900195 - WhatNot")
+        self.assertEqual(a.notes.splitlines()[0], "USPS - 9334620762600384523487")
+        self.assertEqual(a.due, date(2026, 12, 13))
+
 
 if __name__ == "__main__":
     unittest.main()

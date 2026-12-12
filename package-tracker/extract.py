@@ -90,7 +90,10 @@ digital goods, app/software purchases, subscriptions, event tickets, food delive
 - status: what this email says happened. partial_refund = a partial refund or price \
 adjustment; cancelled only when the whole order is cancelled or fully refunded \
 (then full_cancellation = true).
-- items: every item mentioned, with quantity (1 if not stated).
+- items: every item mentioned, with quantity (1 if not stated). Use the product's name: never \
+a count or summary such as "6 Items" or "2 items", and never a bare word like "Item"; if no \
+product name is shown, return no items. If a name is cut off with "...", use the fuller \
+version of the same name found elsewhere in the email (e.g. an image description).
 - eta_start/eta_end: the order's estimated DELIVERY/arrival date if stated (not a release or \
 ship date), when no shipment carries one.
 - shipments: one per carrier tracking number; items = names of the items in that package if \
@@ -98,6 +101,60 @@ stated. Never use the order number as a tracking number; if no real tracking num
 shown, return no shipment (put the delivery estimate in eta_start/eta_end).
 {_DATE_HELP}
 """
+
+
+_GENERIC_ITEM_RE = re.compile(r"(\d+\s*(x\s*)?)?(items?|products?|units?|pieces?)", re.I)
+
+
+def is_generic_item_name(name: str) -> bool:
+    """A count or placeholder ("6 Items", "Item") that Claude sometimes returns as a name, or
+    the user's own account name (WhatNot emails show "PacificCardsCo" where the item goes)."""
+    name = (name or "").strip(" .:-")
+    return bool(_GENERIC_ITEM_RE.fullmatch(name)) or name.lower() in {a.lower() for a in config.SELLER_ACCOUNTS}
+
+
+# Amazon shows no tracking number, only a "Track package" link carrying its own shipment id;
+# that id is the package key, so a split order gets one task per shipment.
+_AMAZON_TRACK_RE = re.compile(
+    r"https://www\.amazon\.com/progress-tracker/package\?[^\s()<>\"]*?shipmentId=([A-Za-z0-9]+)[^\s()<>\"]*")
+AMAZON_TRACKING_PREFIX = "AMZ-"
+
+
+def amazon_shipments(body: str, raw: dict) -> list[dict]:
+    """Packages in an Amazon email, built from its Track links. The email's own status, date
+    and items apply to them (each Amazon shipping email is about one package)."""
+    seen, out = set(), []
+    for m in _AMAZON_TRACK_RE.finditer(body or ""):
+        sid = m.group(1)
+        if sid in seen:
+            continue
+        seen.add(sid)
+        url = re.sub(r"&(ref_|vt)=[^&]*", "", m.group(0))
+        out.append({"carrier": "Amazon", "tracking": f"{AMAZON_TRACKING_PREFIX}{sid}", "tracking_url": url,
+                    "items": [i["name"] for i in raw.get("items", [])], "status": raw.get("status", "other"),
+                    "eta_start": raw.get("eta_start"), "eta_end": raw.get("eta_end"), "delivered_on": None})
+    return out
+
+
+def _compact(text: str | None) -> str:
+    return re.sub(r"[^a-z0-9]", "", (text or "").lower())
+
+
+def check_against_email(email: dict, raw: dict) -> tuple[bool, dict]:
+    """Claude reads several emails per call and sometimes carries an order number, items or
+    a tracking number over from a neighbouring email (seen 2026-11-30: a Macy's email came back
+    with a Fanatics order number and items). Every order/tracking number must appear in the
+    email itself. Returns (consistent, raw with anything unverifiable removed)."""
+    text = _compact(f"{email.get('subject', '')} {email.get('body', '')}")
+    order_ok = not raw.get("order_number") or _compact(raw["order_number"]) in text
+    shipments = [s for s in raw.get("shipments", []) if _compact(s.get("tracking")) in text]
+    ok = order_ok and len(shipments) == len(raw.get("shipments", []))
+    if ok:
+        return True, raw
+    cleaned = {**raw, "shipments": shipments}
+    if not order_ok:            # the order number was borrowed, so the items likely were too
+        cleaned.update(order_number=None, items=[])
+    return False, cleaned
 
 
 def slug(name: str) -> str:
