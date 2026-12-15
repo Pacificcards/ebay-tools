@@ -247,6 +247,7 @@ CREATE TABLE IF NOT EXISTS whatnot_shows (
     livestream_id  TEXT PRIMARY KEY,
     title          TEXT,
     show_date      DATE,
-    group_name     TEXT
+    group_name     TEXT,
+    orders_total   INTEGER  -- orders that will pay out (not failed/cancelled), from the orders API
 );
 ALTER TABLE whatnot_shows ENABLE ROW LEVEL SECURITY;

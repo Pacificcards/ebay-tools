@@ -56,6 +56,34 @@ class TestEarningsRows(unittest.TestCase):
         self.assertEqual(len(rows), 2)
 
 
+class TestCountOrders(unittest.TestCase):
+    SINCE = datetime(2026, 11, 1, 7, tzinfo=timezone.utc)
+
+    def _o(self, show, status, created="2026-12-13T19:00:00Z"):
+        return {"show_id": show, "status": status, "created_at": created}
+
+    def test_failed_and_cancelled_not_counted(self):
+        orders = [self._o("a", "completed"), self._o("a", "pending_fulfillment"),
+                  self._o("a", "pending"), self._o("a", "failed"), self._o("a", "cancelled")]
+        self.assertEqual(fw._count_orders(orders, self.SINCE), {"a": (3, date(2026, 12, 13))})
+
+    def test_show_with_only_failed_orders_dropped(self):
+        self.assertEqual(fw._count_orders([self._o("b", "cancelled")], self.SINCE), {})
+
+    def test_orders_without_show_ignored(self):
+        self.assertEqual(fw._count_orders([self._o(None, "completed")], self.SINCE), {})
+
+    def test_first_date_is_pacific_minimum(self):
+        orders = [self._o("c", "completed", "2026-12-01T02:00:00Z"),
+                  self._o("c", "completed", "2026-12-01T00:50:00Z")]
+        self.assertEqual(fw._count_orders(orders, self.SINCE)["c"], (2, date(2026, 11, 30)))
+
+    def test_show_at_lookback_edge_skipped(self):
+        # A show starting within a day of the cutoff may be only partly paged in.
+        orders = [self._o("d", "completed", "2026-11-01T20:00:00Z")]
+        self.assertEqual(fw._count_orders(orders, self.SINCE), {})
+
+
 class TestWindows(unittest.TestCase):
     def test_split_into_14_day_windows(self):
         start = datetime(2026, 11, 1, tzinfo=timezone.utc)

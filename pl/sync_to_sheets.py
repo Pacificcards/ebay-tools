@@ -373,12 +373,14 @@ def save_whatnot_show_groups(groups: dict[str, str], conn) -> None:
 def fetch_whatnot_shows(conn) -> list[list]:
     with conn.cursor() as cur:
         cur.execute("""
-            SELECT s.show_date::text, s.title, COUNT(o.order_id),
+            SELECT s.show_date::text, s.title,
+                   CASE WHEN s.orders_total IS NULL THEN COUNT(o.order_id)::text
+                        ELSE COUNT(o.order_id) || ' of ' || s.orders_total END,
                    CAST(COALESCE(SUM(o.sale_price), 0) AS text),
                    COALESCE(s.group_name, ''), s.livestream_id
             FROM whatnot_shows s
             LEFT JOIN orders_raw o ON o.order_id LIKE 'WN-%' AND o.listing_id = s.livestream_id
-            GROUP BY s.livestream_id, s.show_date, s.title, s.group_name
+            GROUP BY s.livestream_id, s.show_date, s.title, s.group_name, s.orders_total
             ORDER BY s.show_date DESC
         """)
         return [list(row) for row in cur.fetchall()]

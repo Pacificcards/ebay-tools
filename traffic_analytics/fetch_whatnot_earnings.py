@@ -14,6 +14,10 @@ Each ORDER_EARNINGS line becomes one orders_raw row:
 Other transaction types (refunds, shipping charges, tips...) are counted and warned
 about, not imported yet.
 
+Each run also counts every show's orders from the orders API (all statuses except
+failed/cancelled, which never pay out) into whatnot_shows.orders_total, so the P&L
+sheet can show "X of Y final". Shows with no final orders yet are added too.
+
 NEVER print report rows: they contain buyer names and states, and this repo's Actions
 logs are public. Buyer columns are dropped as soon as the CSV is parsed.
 
@@ -40,6 +44,7 @@ from shared.db import get_connection
 
 BASE_URL = "https://api.whatnot.com/seller-api/rest/v2"
 REGULAR_DAYS = 14
+ORDER_COUNT_DAYS = 45  # daily runs recount shows from the last 45 days; older shows are final
 WINDOW_DAYS = 14  # max report window per request (Whatnot's limit is undocumented)
 START = datetime(2026, 11, 1, 7, tzinfo=timezone.utc)  # 2026-11-01 00:00 Pacific
 FIRST_ORDER_DATE = date(2026, 11, 1)  # ignore orders placed before this (user, 2026-12-15)
@@ -52,7 +57,7 @@ KEEP = ("transaction_type", "order_placed_at_utc", "order_id", "listing_title", 
         "livestream_id", "livestream_title", "transaction_amount", "ledger_transaction_id")
 
 
-def fetch_and_store(since: datetime, dry_run: bool = False) -> None:
+def fetch_and_store(since: datetime, count_since: datetime, dry_run: bool = False) -> None:
     token = os.environ["WHATNOT_PAT"]
     until = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
 
@@ -68,12 +73,18 @@ def fetch_and_store(since: datetime, dry_run: bool = False) -> None:
               f"not imported (only ORDER_EARNINGS is handled so far).")
     print(f"[fetch_whatnot] {len(rows)} final order earnings, ${sum(r['sale_price'] for r in rows):.2f}")
 
+    counts = _show_order_counts(token, count_since)
+    print(f"[fetch_whatnot] order counts for {len(counts)} shows")
+
     if dry_run:
         _print_summary(rows)
+        for show_id, (total, first) in sorted(counts.items(), key=lambda kv: kv[1][1]):
+            print(f"  {first}  {total:>3} orders expected  ...{show_id[-6:]}")
         return
 
     inserted = _insert(rows)
     print(f"[fetch_whatnot] inserted {inserted} new orders ({len(rows) - inserted} already present)")
+    _store_show_counts(token, counts)
 
 
 def _windows(since: datetime, until: datetime):
@@ -153,6 +164,59 @@ def _earnings_rows(lines: list[dict]) -> tuple[list[dict], Counter]:
     return rows, skipped
 
 
+def _show_order_counts(token: str, since: datetime) -> dict[str, tuple[int, date]]:
+    """show_id -> (orders that will pay out, first order date PT), for shows since `since`.
+
+    Orders come newest first; paging stops once a page reaches orders older than `since`.
+    A show whose first order is within a day of `since` may be cut off, so it is skipped.
+    """
+    orders, cursor = [], None
+    while True:
+        params = {"limit": 50, **({"cursor": cursor} if cursor else {})}
+        page = _request(token, "GET", "/orders", params=params)
+        orders.extend(page.get("data") or [])
+        cursor = page.get("next_cursor")
+        if not cursor or not page.get("data") or page["data"][-1]["created_at"] < since.isoformat():
+            break
+    return _count_orders(orders, since)
+
+
+def _count_orders(orders: list[dict], since: datetime) -> dict[str, tuple[int, date]]:
+    totals, first = Counter(), {}
+    for o in orders:
+        show_id = o.get("show_id")
+        created = _pacific_date(o.get("created_at") or "")
+        if not show_id or created is None:
+            continue
+        first[show_id] = min(first.get(show_id, created), created)
+        if o.get("status") not in ("failed", "cancelled"):
+            totals[show_id] += 1
+    edge = (since + timedelta(days=1)).astimezone(PACIFIC).date()
+    return {sid: (totals[sid], first[sid]) for sid in first if totals[sid] and first[sid] > edge}
+
+
+def _store_show_counts(token: str, counts: dict[str, tuple[int, date]]) -> None:
+    if not counts:
+        return
+    conn = get_connection()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT livestream_id FROM whatnot_shows WHERE livestream_id = ANY(%s)", (list(counts),))
+            known = {r[0] for r in cur.fetchall()}
+            for show_id, (total, first) in counts.items():
+                if show_id not in known:
+                    title = _request(token, "GET", f"/shows/{show_id}").get("title") or "Whatnot show"
+                    cur.execute(
+                        "INSERT INTO whatnot_shows (livestream_id, title, show_date) VALUES (%s, %s, %s)"
+                        " ON CONFLICT (livestream_id) DO NOTHING",
+                        (show_id, title, first),
+                    )
+                cur.execute("UPDATE whatnot_shows SET orders_total = %s WHERE livestream_id = %s", (total, show_id))
+        print(f"[fetch_whatnot] order counts saved ({len(counts) - len(known)} new shows)")
+    finally:
+        conn.close()
+
+
 def _print_summary(rows: list[dict]) -> None:
     """Per-show totals only: logs can be public."""
     shows = defaultdict(list)
@@ -212,9 +276,11 @@ def _pacific_date(raw: str):
 
 
 if __name__ == "__main__":
+    now = datetime.now(timezone.utc)
     if "--backfill" in sys.argv:
         print("[fetch_whatnot] BACKFILL MODE: everything since 2026-11-01")
-        start = START
+        start = count_start = START
     else:
-        start = max(START, datetime.now(timezone.utc) - timedelta(days=REGULAR_DAYS))
-    fetch_and_store(start, dry_run="--dry-run" in sys.argv)
+        start = max(START, now - timedelta(days=REGULAR_DAYS))
+        count_start = max(START, now - timedelta(days=ORDER_COUNT_DAYS))
+    fetch_and_store(start, count_start, dry_run="--dry-run" in sys.argv)

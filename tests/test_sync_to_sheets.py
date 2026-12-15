@@ -727,6 +727,12 @@ class TestWhatnotShows(unittest.TestCase):
         doc.worksheet.side_effect = sts.gspread.WorksheetNotFound("WhatNot Shows")
         self.assertEqual(sts._read_whatnot_show_groups(doc), {})
 
+    def test_show_progress_is_x_of_y(self):
+        conn = _make_conn([])
+        sts.fetch_whatnot_shows(conn)
+        sql = conn.cursor.return_value.__enter__.return_value.execute.call_args[0][0]
+        self.assertIn("COUNT(o.order_id) || ' of ' || s.orders_total", sql)
+
     def test_save_show_groups_skips_empty(self):
         conn = MagicMock()
         sts.save_whatnot_show_groups({}, conn)

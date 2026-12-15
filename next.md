@@ -2,12 +2,9 @@
 
 ## Whatnot earnings → P&L (live 2026-12-15)
 
-1. **Delete the 11/30 ($173.90) and 12/6 ($102.00) hand-typed WhatNot entries** — mark them for deletion in New Entries; until then those shows count twice. (user)
-2. **Set a group for each show on the WhatNot Shows tab** — the hand entries used "2025-26 Stadium Club Basketball"; the 12/9 Chrome show needs one too. (user)
-3. **Check the first scheduled run (3 AM PT 2026-12-16)** — "Fetch Whatnot earnings" step should log new orders for the 12/9 show and no warning. (suggested)
-4. **"X of Y orders final" on the WhatNot Shows tab** — needs per-show order counts from the orders API. (suggested)
-5. **Handle refunds / shipping charges / tips** — today they only raise a warning; WN refunds need their own handling because Monthly assumes Order Refunds are eBay. Build when the first one shows up. (suggested)
-6. **Whatnot ad fees per show** — parked by user; no API source, would be a hand-entered per-show column labelled "Ad Fee". (user, on hold)
+1. **Check the first scheduled run (3 AM PT 2026-12-16)** — "Fetch Whatnot earnings" should log order counts for 4+ shows and no warning; WhatNot Shows tab should read "X of Y". (suggested)
+2. **Handle refunds / shipping charges / tips** — today they only raise a warning; WN refunds need their own handling because Monthly assumes Order Refunds are eBay. Build when the first one shows up. (suggested)
+3. **Whatnot ad fees per show** — parked by user; no API source, would be a hand-entered per-show column labelled "Ad Fee". (user, on hold)
 
 ---
 
