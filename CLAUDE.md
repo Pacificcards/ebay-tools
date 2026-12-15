@@ -538,6 +538,13 @@ New subproject — see plan file at `/Users/eastcoastlimited/.claude/plans/fancy
 
 ## Session Log
 
+### 2026-12-15 — Whatnot earnings → P&L built and live (commits 96f566e, 9aa40ca)
+- User decisions: Whatnot gross = take-home (`transaction_amount`, after Whatnot fee + seller shipping); start 2026-11-01; PAT never expires; ad fees still parked. Full mechanics in the P&L section "Whatnot earnings ingest — LIVE".
+- Verified before going live: dry run 11/30 show = $173.90 exactly (hand entry), 12/6 = $102.02 (hand $102.00); new sheet queries run against live data via a rolled-back temp table. Backfill: 70 orders, $442.15. Push-run → P&L ingest green: 1,527 sales, 4 shows.
+- Same day, user deleted the 11/30 + 12/6 hand entries and set show groups on the WhatNot Shows tab (they persisted through the next sync). Then built X of Y: tab reads 30 of 30 / 30 of 30 / 10 of 60 / 0 of 30 (12/13 Blackout show, added before any order was final; group still blank).
+- Gotcha: Whatnot's financial report lags payouts ~1 day (12/9 show had 25 orders `completed` but 10 in the report), so X trails delivered orders.
+- Postgres read-only sessions refuse even TEMP tables; to test new SQL against live data use a normal transaction with `CREATE TEMP TABLE ... ON COMMIT DROP` and roll back.
+
 ### 2026-11-30 — Package Tracker: status precedence, item-name fixes, notes format, Amazon, edit protection
 - User listed 6 shortcomings; agreed incremental fixes for 1-5 (6, manual tasks disappearing, set aside: no code path deletes tasks; the Tasks client only creates and PATCHes tasks it created).
 - #1 status precedence (see Package Tracker section). Retailer emails without tracking now update packages ("out for delivery" without tracking was ignored before). UPS API still waits on the developer account (pending since 2026-09-29).
