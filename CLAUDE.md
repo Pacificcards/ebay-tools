@@ -32,7 +32,7 @@ Steps in order:
 ### 2. P&L Accounting (`pl/`)
 Google Sheets-based P&L. Script: `pl/sync_to_sheets.py`. Runs daily via `pl-ingest.yml` (triggers after analytics ingest). GitHub Action name: **"P&L ingest"** (triggerable manually from Actions tab).
 
-Sheet tabs: **Sales**, **Purchases**, **Ad Fees**, **P&L by Group**, **Monthly**, **New Entries**
+Sheet tabs: **Sales**, **Purchases**, **Ad Fees**, **P&L by Group**, **Monthly**, **New Entries**, **WhatNot Shows**
 
 #### Column schemas (current)
 - **Sales**: `order_date | title | gross_sale | net_payout | shipping_cost | order_id | ebay_order_id | listing_id | group | source`
@@ -117,29 +117,35 @@ Architecture decision: move group assignment from order/fee level to **listing l
 - Whether to add a P&L by Listing tab (in addition to P&L by Group)
 - Exact migration plan for existing group assignments
 
-#### Whatnot earnings ingest — PLANNED, NOT BUILT (discussed 2026-12-12; user reviewing the plan, no code written)
-Goal: confirmed Whatnot EARNINGS (Dogtown Breaks seller account `dogtownbreakers`) into this P&L automatically, daily, replacing hand-typed WhatNot New Entries.
+#### Whatnot earnings ingest — LIVE (built 2026-12-15)
+Final Whatnot EARNINGS (Dogtown Breaks seller account `dogtownbreakers`) flow into this P&L automatically, replacing hand-typed WhatNot New Entries.
+
+**How it works:** `traffic_analytics/fetch_whatnot_earnings.py`, a non-blocking step in `analytics-ingest.yml` (`continue-on-error`, 10 min, warning step; skipped on push runs; secret `WHATNOT_PAT`). Requests `seller_financial_report` in ≤14-day windows (14-day lookback daily; `--backfill` = since 2026-11-01; `--dry-run` prints per-show totals only). Each `ORDER_EARNINGS` line → `orders_raw` row: `order_id='WN-<ledger_transaction_id>'`, `sale_price=transaction_amount`, `listing_id=livestream_id`, `order_date` = order placed date in Pacific time, `vendor='WhatNot'`, `ON CONFLICT DO NOTHING`. Shows → new table `whatnot_shows(livestream_id PK, title, show_date, group_name)` (RLS on). Other transaction types are NOT imported yet: counted and raised as `::warning` (none seen through 2026-12-15). Buyer columns are dropped at CSV parse.
+**Sheet:** `fetch_sales` treats `WN-%` like `MANUAL-%` (gross = net = `sale_price`, no eBay fee join, ids blank, source = vendor → "WhatNot", so Monthly's WhatNot column fills). New **WhatNot Shows** tab (`show_date | show | orders_final | earnings | group | livestream_id`): the group typed there is saved to `whatnot_shows.group_name` and every order of that show takes it (`COALESCE(show group, order group)`); `write_sales_tab` skips the sheet-override for `WN-` rows so a stale Sales value can't undo a show-group change. Tests: `tests/test_fetch_whatnot_earnings.py` + WN cases in `tests/test_sync_to_sheets.py`.
+**Backfill 2026-12-15:** 70 orders, $442.15: 11/30 show 30 / $173.90 (= hand entry exactly), 12/6 show 30 / $102.02, 12/9 show 10 / $166.23 (still filling).
 
 **Decided (don't re-litigate):**
 - **Per-order rows** on the Sales tab (not one row per show).
+- **Whatnot gross_sale = take-home** (user 2026-12-15): `transaction_amount`, after Whatnot fees and seller shipping; same value as net_payout.
+- **Start 2026-11-01**; anything earlier is ignored (the Feb/Mar/Apr "Whatnot Revenue" hand entries stay as they are).
 - **Only final/confirmed earnings** reach the sheet — source is ONLY the `seller_financial_report`, never show analytics' `estimated_earnings`.
-- **Group assigned per show**, not per order (planned: a "WhatNot Shows" tab, one row per show with an editable group that all its orders inherit; plus an "X of Y orders final / Complete" progress column).
+- **Group assigned per show** on the WhatNot Shows tab.
 - Daily cadence is fine (speed not important); no webhooks.
+- **PAT never expires** (user 2026-12-15) — no renewal reminder needed.
+- User deletes the hand-typed 11/30 ($173.90, `MANUAL-598194b3dd78494d`) and 12/6 ($102.00, `MANUAL-5f1bea9972514605`) WhatNot entries now that the job is live; until then those shows count twice.
 - **Ad fees: on hold** (user parked it). Wanted show-by-show, labelled "Ad Fee". The API has NO ad/promotion spend and Whatnot emails no ad receipts to the Gmail inbox → would be hand-entered per show (idea: an ad-fees column on the WhatNot Shows tab → Ad Fees rows, category "Ad Fee", show's group).
+
+**Not built yet:** "X of Y orders final" (needs per-show order counts from the orders API); refunds/shipping charges/tips (Monthly tab assumes every Order Refund is eBay, so WN refunds need their own handling).
 
 **How earnings become final (verified on real data 2026-12-12):** show ends → orders `pending_fulfillment` → seller ships one package per buyer → package **delivered** → that buyer's orders flip to `completed` → an `ORDER_EARNINGS` ledger line is created → appears in the financial report up to ~24h later. Payment-failed (`failed`) and cancelled orders never appear. So a show fills in buyer by buyer over ~3–9 days (11/30 show paid on Dec 4, 7, 9; 12/9 show had 0 of 60 paid on 12/12 with all 19 packages in transit). Refunds after completion arrive as separate `ORDER_REFUND` lines.
 
 **Whatnot Seller API facts:**
-- Base `https://api.whatnot.com/seller-api/rest/v2`, `Authorization: Bearer <PAT>`. v2 GA since 2026-10-29 (NOT developer preview). PAT (`wn_pat_tk_…`) is in local `.env` as `WHATNOT_PAT`; tested 2026-12-12: GET users/me, reports, orders, shipments = 200; POST /reports = 201. User is adding GitHub secret `WHATNOT_PAT`. PAT expiry unknown — ask.
+- Base `https://api.whatnot.com/seller-api/rest/v2`, `Authorization: Bearer <PAT>`. v2 GA since 2026-10-29 (NOT developer preview). PAT (`wn_pat_tk_…`, never expires) is in local `.env` and GitHub secret `WHATNOT_PAT`.
 - Rate limit: docs say 10 req/s; the MCP connector got `RateLimit-Limit: 2` (429s when 6 calls fired at once). Pace calls.
 - Reports are async: POST /reports → poll GET /reports/{id} → `report_url` (S3 CSV). Window `[start_date, end_date)` on transaction completion time. Earliest available date and max window length are undocumented — test before planning a full backfill.
 - Financial report `transaction_type` (9 documented): `ORDER_EARNINGS`, `SHIPPING_CHARGE`, `CARRIER_ADJUSTMENT`, `CARRIER_ADJUSTMENT_REFUND`, `ORDER_REFUND`, `ORDER_REFUND_SHIPPING_COSTS`, `APPEALED_ORDER_REFUND`, `APPEALED_ORDER_REFUND_SHIPPING_COSTS`, `TIP`. Only ORDER_EARNINGS seen so far. Amounts signed (negative = charge/refund). Unique key `ledger_transaction_id`. Each ORDER_EARNINGS line has `order_id`, `livestream_id`/`livestream_title` (0 of 50 lines lacked a show), `original_item_price`, `coupon_cost`, `post_coupon_price`, `seller_shipping_charge`, `commission_fee`, `commission_tax`, `processing_fee`, `processing_fee_tax`, `transaction_amount` (= net earnings; verified `post_coupon_price − commission − commission_tax − processing − processing_tax − seller_shipping = transaction_amount` on all 50 lines). One line per order so far (no qty > 1).
 - **PII:** the report has `buyer_name`, `buyer_state`, `buyer_country` — never log (public Actions logs), never store.
 - No ad spend, no bank payouts anywhere in the API.
-
-**Planned shape (draft, for review):** new non-blocking ingest step like `fetch_veeqo_labels` (14-day lookback, re-read + `ON CONFLICT DO NOTHING`). ORDER_EARNINGS → `orders_raw` row (e.g. `order_id='WN-<id>'`, `vendor='WhatNot'`, `order_date` = order placed date) + `order_fees` SALE CREDIT = `transaction_amount` so the existing `net_payout` join works. ORDER_REFUND* → `order_fees` REFUND DEBIT (becomes "Order Refund"); SHIPPING_CHARGE/CARRIER_ADJUSTMENT → SHIPPING_LABEL DEBIT (no order_id → group by hand); CARRIER_ADJUSTMENT_REFUND → SHIPPING_LABEL CREDIT; TIP → ADJUSTMENT CREDIT; APPEALED_*/unknown → store + warn. **`fetch_sales` treats every non-`MANUAL-` row as eBay** (source "eBay", eBay fee join, SPLIT_PART ids) — must branch on the WN prefix. Validation target: 11/30 show must total exactly $173.90.
-
-**Open decisions:** (1) gross_sale definition for Whatnot (suggested `original_item_price`; Whatnot collects/remits sales tax as marketplace facilitator — check with bookkeeper); (2) existing hand entries: 5 `vendor='WhatNot'` MANUAL rows ($1,212.88 total: 3 "Whatnot Revenue" Feb 26/Mar 20/Apr 9 group "Whatnot", plus 11/30 $173.90 and 12/6 $102.00 group "2025-26 Stadium Club Basketball") — backfill everything and mark these for deletion (preferred, if reports reach back to Feb) vs. cut over on 2026-12-07; (3) ad fees (parked); (4) PAT expiry/renewal reminder.
 
 **Related:** Whatnot MCP connector added to Claude Code 2026-12-12 (local scope, `/Users/eastcoastlimited/ClaudeCode`). Report CSVs for 2026-11-14 → 2026-12-12 saved at `/Users/eastcoastlimited/ClaudeCode/Dogtown_Breaks/reports/` (contains buyer names — not in this repo).
 
@@ -436,7 +442,7 @@ gh workflow run pl-ingest.yml --repo Pacificcards/ebay-tools
 - `pl/credentials/` is gitignored — never commit
 
 ## GitHub Secrets (org: Pacificcards)
-`EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_REFRESH_TOKEN`, `SUPABASE_DB_URL`, `GOOGLE_SHEETS_CREDENTIALS`, `LISTENER_SHEET_ID`, `PL_SHEETS_DOC_ID`, `MARKET_MONITOR_SHEET_ID`, `DISCORD_WEBHOOK_URL`, `DISCORD_BOT_TOKEN`, `DISCORD_WATCHLIST_CHANNEL_ID`, `ANTHROPIC_API_KEY`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, `SOLD_COMPS_API_KEY`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REFRESH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `FEDEX_API_KEY`, `FEDEX_SECRET_KEY`, `VEEQO_API_KEY`, `PUBLIC_LISTINGS_SHEET_ID`, `WHATNOT_PAT` (being added by user 2026-12-12; not yet used by any workflow) (add to local `.env` too for local runs)
+`EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_REFRESH_TOKEN`, `SUPABASE_DB_URL`, `GOOGLE_SHEETS_CREDENTIALS`, `LISTENER_SHEET_ID`, `PL_SHEETS_DOC_ID`, `MARKET_MONITOR_SHEET_ID`, `DISCORD_WEBHOOK_URL`, `DISCORD_BOT_TOKEN`, `DISCORD_WATCHLIST_CHANNEL_ID`, `ANTHROPIC_API_KEY`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, `SOLD_COMPS_API_KEY`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REFRESH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `FEDEX_API_KEY`, `FEDEX_SECRET_KEY`, `VEEQO_API_KEY`, `PUBLIC_LISTINGS_SHEET_ID`, `WHATNOT_PAT` (Whatnot earnings step in analytics-ingest) (add to local `.env` too for local runs)
 
 ## Constraints
 - Do NOT fetch eBay developer docs from the web — user downloads PDFs and places in `/Users/eastcoastlimited/ClaudeCode/ebay_dev_docs/`
@@ -475,7 +481,7 @@ gh workflow run pl-ingest.yml --repo Pacificcards/ebay-tools
 - Discord post is skipped if the eBay token refresh fails (script exits before results exist) — in that case only the failure email fires.
 
 ### P&L
-0. **Whatnot earnings ingest** — planned, not built; user reviewing the plan. See "Whatnot earnings ingest — PLANNED" in the P&L section above and next.md top section.
+0. **Whatnot earnings ingest** — LIVE 2026-12-15. Follow-ups: user deletes the 11/30 + 12/6 hand entries; X-of-Y progress; refunds/other transaction types; ad fees (parked).
 1. **Listing-level hierarchy refactor** — Group > Listing > Order; new `listing_groups` table; design complete, not yet built (see full spec in P&L section above)
 2. **Adjustments feature** — **LIVE as of 2026-09-09.** Ad Fees tab now has 10 cols (added `booking_entry` col J); P&L by Group now has 7 cols (added `adjustments`); `adjustment` type in New Entries live (inserts as ADJUSTMENT_MANUAL DEBIT, `ADJ-{hex16}`). eBay-sourced REFUND/CREDIT rows import automatically via `fetch_finances` with correct booking_entry.
 3. **Delete workflow** — fully operational. Known gap: `_backfill_record_ids` doesn't handle `shipping` or `adjustment` types — those rows won't get a record_id stamped and can't be deleted via the delete workflow. Fix tracked in next.md.

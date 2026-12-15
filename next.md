@@ -1,14 +1,13 @@
 # Next Steps
 
-## Whatnot earnings → P&L (planned 2026-12-12, nothing built)
+## Whatnot earnings → P&L (live 2026-12-15)
 
-1. **Review the plan together before any code** — user asked to pick this up next time by reviewing it; full plan and facts in CLAUDE.md § P&L "Whatnot earnings ingest — PLANNED". (user)
-2. **Answer the open decisions** — Whatnot gross_sale definition (check with bookkeeper), backfill-and-delete the 5 hand-entered WhatNot rows vs. cut over 2026-12-07, PAT expiry date. Each changes what gets built. (suggested)
-3. **Confirm the `WHATNOT_PAT` GitHub secret exists** — user said they'd add it; `gh secret list --repo Pacificcards/ebay-tools` shows names only. (suggested)
-4. **Test how far back the financial report goes and its max window** — undocumented; decides whether Feb–Apr can be backfilled. One read-only report request. (suggested)
-5. **Build Phase 1 once approved** — daily `fetch_whatnot` step (per-order, final earnings only), `fetch_sales` WN branch, WhatNot Shows tab (group per show + "X of Y final" progress); validate 11/30 show = $173.90. (suggested)
+1. **Delete the 11/30 ($173.90) and 12/6 ($102.00) hand-typed WhatNot entries** — mark them for deletion in New Entries; until then those shows count twice. (user)
+2. **Set a group for each show on the WhatNot Shows tab** — the hand entries used "2025-26 Stadium Club Basketball"; the 12/9 Chrome show needs one too. (user)
+3. **Check the first scheduled run (3 AM PT 2026-12-16)** — "Fetch Whatnot earnings" step should log new orders for the 12/9 show and no warning. (suggested)
+4. **"X of Y orders final" on the WhatNot Shows tab** — needs per-show order counts from the orders API. (suggested)
+5. **Handle refunds / shipping charges / tips** — today they only raise a warning; WN refunds need their own handling because Monthly assumes Order Refunds are eBay. Build when the first one shows up. (suggested)
 6. **Whatnot ad fees per show** — parked by user; no API source, would be a hand-entered per-show column labelled "Ad Fee". (user, on hold)
-7. **Later: attach SHIPPING_CHARGE lines to orders via shipments API** so label costs inherit the show's group. (suggested)
 
 ---
 

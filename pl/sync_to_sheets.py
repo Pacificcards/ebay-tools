@@ -49,6 +49,7 @@ _RECORD_ID_COL = NEW_ENTRIES_HEADERS.index("record_id") + 1  # col 9
 # Sales: order_date | title | gross_sale | net_payout | shipping_cost | order_id | ebay_order_id | group | source
 SALES_HEADERS     = ["order_date", "title", "gross_sale", "net_payout", "shipping_cost", "order_id", "ebay_order_id", "listing_id", "group", "source"]
 PURCHASES_HEADERS = ["purchase_date", "description", "vendor", "total_cost", "source", "id", "group"]
+WN_SHOWS_HEADERS  = ["show_date", "show", "orders_final", "earnings", "group", "livestream_id"]
 AD_FEES_HEADERS   = ["date", "fee_type", "amount", "order_id", "listing_id", "title", "transaction_id", "group", "category", "booking_entry", "gross_refund"]
 
 PLAIN_FORMAT = {
@@ -69,13 +70,13 @@ def fetch_sales(conn) -> list[list]:
                 -- is its own Ad Fees row ('Order Refund') and is subtracted from net_payout and
                 -- gross_sales in the P&L by Group tab (and from the Monthly tab).
                 CASE
-                    WHEN o.order_id LIKE 'MANUAL-%' THEN CAST(o.sale_price AS text)
+                    WHEN (o.order_id LIKE 'MANUAL-%' OR o.order_id LIKE 'WN-%') THEN CAST(o.sale_price AS text)
                     ELSE CAST(o.sale_price + COALESCE(o.shipping_price, 0) AS text)
                 END AS gross_sale,
                 CAST(
                     (
                         CASE
-                            WHEN o.order_id LIKE 'MANUAL-%' THEN o.sale_price
+                            WHEN (o.order_id LIKE 'MANUAL-%' OR o.order_id LIKE 'WN-%') THEN o.sale_price
                             WHEN f.amount IS NULL THEN NULL
                             WHEN order_totals.total_gross <= 0 THEN NULL
                             ELSE (
@@ -96,7 +97,7 @@ def fetch_sales(conn) -> list[list]:
                 AS text) AS net_payout,
                 CAST(
                     CASE
-                        WHEN o.order_id LIKE 'MANUAL-%' THEN NULL
+                        WHEN (o.order_id LIKE 'MANUAL-%' OR o.order_id LIKE 'WN-%') THEN NULL
                         WHEN sl.total_shipping IS NULL THEN NULL
                         WHEN order_totals.total_gross <= 0 THEN NULL
                         ELSE ROUND(
@@ -106,16 +107,19 @@ def fetch_sales(conn) -> list[list]:
                     END
                 AS text) AS shipping_cost,
                 o.order_id,
-                CASE WHEN o.order_id LIKE 'MANUAL-%' THEN ''
+                CASE WHEN (o.order_id LIKE 'MANUAL-%' OR o.order_id LIKE 'WN-%') THEN ''
                      ELSE SPLIT_PART(o.order_id, '_', 1)
                 END AS ebay_order_id,
-                CASE WHEN o.order_id LIKE 'MANUAL-%' THEN ''
+                CASE WHEN (o.order_id LIKE 'MANUAL-%' OR o.order_id LIKE 'WN-%') THEN ''
                      ELSE COALESCE(o.listing_id, '')
                 END AS listing_id,
-                COALESCE(o.group_name, ''),
-                CASE WHEN o.order_id LIKE 'MANUAL-%' THEN COALESCE(o.vendor, 'Manual') ELSE 'eBay' END AS source
+                -- Whatnot orders take their show's group (WhatNot Shows tab) when one is set.
+                COALESCE(NULLIF(ws.group_name, ''), o.group_name, ''),
+                CASE WHEN (o.order_id LIKE 'MANUAL-%' OR o.order_id LIKE 'WN-%') THEN COALESCE(o.vendor, 'Manual') ELSE 'eBay' END AS source
             FROM orders_raw o
             LEFT JOIN listing_metadata lm USING (listing_id)
+            LEFT JOIN whatnot_shows ws
+                ON o.order_id LIKE 'WN-%' AND ws.livestream_id = o.listing_id
             LEFT JOIN order_fees f
                 ON f.order_id = SPLIT_PART(o.order_id, '_', 1)
                 AND f.booking_entry = 'CREDIT'
@@ -330,6 +334,61 @@ def save_sale_groups(groups: dict[str, str], conn) -> None:
             """,
             clean,
         )
+
+
+def _read_whatnot_show_groups(doc: gspread.Spreadsheet) -> dict[str, str]:
+    """Read show -> group from the WhatNot Shows tab (blank values included, so clearing works)."""
+    try:
+        ws = doc.worksheet("WhatNot Shows")
+    except gspread.WorksheetNotFound:
+        return {}
+    existing = ws.get_all_values()
+    if len(existing) < 2:
+        return {}
+    header = existing[0]
+    id_col, group_col = header.index("livestream_id"), header.index("group")
+    groups: dict[str, str] = {}
+    for row in existing[1:]:
+        show_id = row[id_col].strip() if len(row) > id_col else ""
+        if show_id:
+            groups[show_id] = (row[group_col] if len(row) > group_col else "").strip()
+    return groups
+
+
+def save_whatnot_show_groups(groups: dict[str, str], conn) -> None:
+    if not groups:
+        return
+    with conn, conn.cursor() as cur:
+        execute_values(
+            cur,
+            """
+            UPDATE whatnot_shows AS t SET group_name = NULLIF(d.group_name, '')
+            FROM (VALUES %s) AS d(livestream_id, group_name)
+            WHERE t.livestream_id = d.livestream_id
+            """,
+            list(groups.items()),
+        )
+
+
+def fetch_whatnot_shows(conn) -> list[list]:
+    with conn.cursor() as cur:
+        cur.execute("""
+            SELECT s.show_date::text, s.title, COUNT(o.order_id),
+                   CAST(COALESCE(SUM(o.sale_price), 0) AS text),
+                   COALESCE(s.group_name, ''), s.livestream_id
+            FROM whatnot_shows s
+            LEFT JOIN orders_raw o ON o.order_id LIKE 'WN-%' AND o.listing_id = s.livestream_id
+            GROUP BY s.livestream_id, s.show_date, s.title, s.group_name
+            ORDER BY s.show_date DESC
+        """)
+        return [list(row) for row in cur.fetchall()]
+
+
+def write_whatnot_shows_tab(doc: gspread.Spreadsheet, rows: list[list]) -> None:
+    ws = _get_or_create_tab(doc, "WhatNot Shows", index=5)
+    ws.clear()
+    ws.update([WN_SHOWS_HEADERS] + rows, "A1", value_input_option="USER_ENTERED")
+    _reset_header_format(ws)
 
 
 def save_purchase_groups(groups: dict[str, str], conn) -> None:
@@ -883,6 +942,8 @@ def write_sales_tab(doc: gspread.Spreadsheet, rows: list[list]) -> None:
     order_id_col = SALES_HEADERS.index("order_id")
     group_col    = SALES_HEADERS.index("group")
     for row in rows:
+        if row[order_id_col].startswith("WN-"):
+            continue  # Whatnot: the DB value already has the show's group and this run's sheet edits
         sheet_group = group_by_order_id.get(row[order_id_col], "")
         row[group_col] = sheet_group if sheet_group else row[group_col]
 
@@ -1071,12 +1132,14 @@ def sync(doc_id: str, creds_path: str) -> None:
     sale_groups     = _read_sale_groups(doc)
     purchase_groups = _read_purchase_groups(doc)
     ad_fee_groups   = _read_ad_fee_groups(doc)
+    show_groups     = _read_whatnot_show_groups(doc)
 
     conn = get_connection()
     try:
         save_sale_groups(sale_groups, conn)
         save_purchase_groups(purchase_groups, conn)
         save_ad_fee_groups(ad_fee_groups, conn)
+        save_whatnot_show_groups(show_groups, conn)
         print(f"  {len(sale_groups)} sale groups, {len(purchase_groups)} purchase groups, {len(ad_fee_groups)} ad fee groups saved")
 
         print("Fetching sales from Supabase...")
@@ -1090,6 +1153,9 @@ def sync(doc_id: str, creds_path: str) -> None:
         print("Fetching ad fees from Supabase...")
         ad_fees = fetch_ad_fees(conn)
         print(f"  {len(ad_fees)} ad fee records found")
+
+        wn_shows = fetch_whatnot_shows(conn)
+        print(f"  {len(wn_shows)} WhatNot shows found")
     finally:
         conn.close()
 
@@ -1107,6 +1173,9 @@ def sync(doc_id: str, creds_path: str) -> None:
 
     print("Writing Monthly tab...")
     write_monthly_tab(doc)
+
+    print("Writing WhatNot Shows tab...")
+    write_whatnot_shows_tab(doc, wn_shows)
 
     print(f"Done. Open: https://docs.google.com/spreadsheets/d/{doc_id}")
 

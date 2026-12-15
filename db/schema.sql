@@ -239,3 +239,14 @@ CREATE TABLE IF NOT EXISTS ad_listing_daily (
     PRIMARY KEY (day, listing_id, campaign_id)
 );
 ALTER TABLE ad_listing_daily ENABLE ROW LEVEL SECURITY;
+
+-- Whatnot shows (Dogtown Breaks), one row per livestream, filled by traffic_analytics/fetch_whatnot_earnings.
+-- Each show's orders are orders_raw rows with order_id 'WN-<ledger id>' and listing_id = livestream_id.
+-- group_name is edited on the P&L sheet's WhatNot Shows tab; all the show's orders take it. RLS on: no public API access.
+CREATE TABLE IF NOT EXISTS whatnot_shows (
+    livestream_id  TEXT PRIMARY KEY,
+    title          TEXT,
+    show_date      DATE,
+    group_name     TEXT
+);
+ALTER TABLE whatnot_shows ENABLE ROW LEVEL SECURITY;

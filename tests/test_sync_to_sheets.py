@@ -93,7 +93,17 @@ class TestFetchSales(unittest.TestCase):
         sts.fetch_sales(conn)
         sql = conn.cursor.return_value.__enter__.return_value.execute.call_args[0][0]
         gross_clause = sql.split("AS gross_sale")[0]
-        self.assertIn("LIKE 'MANUAL-%' THEN CAST(o.sale_price AS text)", gross_clause)
+        self.assertIn("LIKE 'MANUAL-%' OR o.order_id LIKE 'WN-%') THEN CAST(o.sale_price AS text)", gross_clause)
+
+    def test_whatnot_sale_is_take_home_and_takes_show_group(self):
+        """Whatnot (WN-*) rows: gross = net = take-home; group comes from the show when set."""
+        conn = _make_conn([])
+        sts.fetch_sales(conn)
+        sql = conn.cursor.return_value.__enter__.return_value.execute.call_args[0][0]
+        net_clause = sql.split("AS gross_sale")[1].split("AS net_payout")[0]
+        self.assertIn("LIKE 'WN-%') THEN o.sale_price", net_clause)
+        self.assertIn("COALESCE(NULLIF(ws.group_name, ''), o.group_name, '')", sql)
+        self.assertIn("ws.livestream_id = o.listing_id", sql)
 
 
 # ── fetch_ad_fees ─────────────────────────────────────────────────────────────
@@ -239,6 +249,15 @@ class TestBatchPreservation(unittest.TestCase):
         self.assertEqual(new_rows[0][6], "May Break")  # id 42 preserved
         self.assertEqual(new_rows[1][6], "")            # id 43 had no group
         self.assertEqual(new_rows[2][6], "")            # id 44 is new
+
+    def test_whatnot_rows_keep_db_group_over_sheet(self):
+        """A show's group (from the DB) must not be overwritten by the stale Sales-tab value."""
+        header = ["order_date", "title", "gross_sale", "net_payout", "shipping_cost", "order_id", "ebay_order_id", "listing_id", "group", "source"]
+        existing = [header, ["2026-12-06", "Spot", "3.40", "3.40", "", "WN-1", "", "", "Old Group", "WhatNot"]]
+        doc = _make_doc(_make_worksheet(existing))
+        new_rows = [["2026-12-06", "Spot", "3.40", "3.40", "", "WN-1", "", "", "Show Group", "WhatNot"]]
+        sts.write_sales_tab(doc, new_rows)
+        self.assertEqual(new_rows[0][8], "Show Group")
 
     def test_new_order_gets_empty_group(self):
         existing = [
@@ -688,3 +707,27 @@ class TestShippingDescription(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+# ── WhatNot Shows tab ─────────────────────────────────────────────────────────
+
+class TestWhatnotShows(unittest.TestCase):
+
+    def test_read_show_groups_includes_blanks(self):
+        existing = [
+            sts.WN_SHOWS_HEADERS,
+            ["2026-11-30", "Show A", "30", "173.90", "Stadium Club", "abc"],
+            ["2026-12-06", "Show B", "30", "102.02", "",             "def"],
+        ]
+        doc = _make_doc(_make_worksheet(existing))
+        self.assertEqual(sts._read_whatnot_show_groups(doc), {"abc": "Stadium Club", "def": ""})
+
+    def test_read_show_groups_missing_tab(self):
+        doc = MagicMock()
+        doc.worksheet.side_effect = sts.gspread.WorksheetNotFound("WhatNot Shows")
+        self.assertEqual(sts._read_whatnot_show_groups(doc), {})
+
+    def test_save_show_groups_skips_empty(self):
+        conn = MagicMock()
+        sts.save_whatnot_show_groups({}, conn)
+        conn.cursor.assert_not_called()
