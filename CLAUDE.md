@@ -416,6 +416,41 @@ View-only Google Sheet ("anyone with the link → Viewer") listing selected acti
 - Separate spreadsheet (sharing is per file), created by the user and shared Editor with the service account; secret `PUBLIC_LISTINGS_SHEET_ID` (step skips the write if unset). Writes to the first tab.
 - Local: `.venv/bin/python -m public_listings.sync_public_sheet --dry-run` / `--list-categories`; tests `tests/test_public_listings.py`.
 
+### 11. You Pick listings (`you-pick/`) — reusable workflow
+One multi-variation eBay listing per set where the buyer picks single cards from a menu ("You Pick" variation). Run locally by Claude through the Trading API; no GitHub Action. Started 2026-12-15. **The user wants this reused for future You Pick listings**: copy the per-set folder (`sc25/`) to a new one and repeat the steps.
+
+**Live example:** 2025-26 Topps Stadium Club NBA base, **listing 287800603801**, set folder `you-pick/sc25/`, control sheet "You Pick - 2025-26 Stadium Club Basketball" (ID `1UDvxcyF8A4zcK3eGElZDVqmOQfxgUvP9q8RVUKWXU-4`, tab `Cards`). Status 2026-12-15: all 200 cards in the menu, 373 copies / 169 cards in stock, 0 sold; prices cut 10% (floor $0.99) the same day.
+
+**Workflow (in order):**
+1. User creates the listing as a draft in Seller Hub with one variation named **"You Pick"** (any value), publishes it, and gives the item number. Shipping/weight are the user's job (Stadium Club uses ESE free shipping).
+2. Checklist → `checklist.txt` → `build_sheet_data.py` builds `checklist.csv` (Card #, Player, Team, RC / Legend, Variation name `"<#> <Player> <Team nickname>"`, Qty, Price, Competitor price) using a competitor's You Pick listing (Browse API, read-only) for "match competitor" prices. Uploaded as the Google Sheet.
+3. `make_graphics.py`: 1600×1600 checklist images, **teams A–Z by city, 5 per image** (user: nobody knows divisions), Pacific Cards Co-Op logo from `you-pick/brand/`, players A–Z by first name, Legends placed with their team and tagged LEGEND. Uploaded via `listings-publisher/images.py upload()` (Media API); URLs in `graphics_urls.json`. Photo order: user's own photo first, then the graphics.
+4. `description.html`: modelled on examples the user liked; the boxed "How to Order and Get Your Discount" steps (add to cart, don't Buy It Now, check out once) were the part they valued most.
+5. Volume discount on this listing only (Marketing API `item_promotion`, VOLUME_DISCOUNT, `INVENTORY_BY_VALUE` with the one listing id): 2 = 10%, 3 = 15%, 4+ = 20%. Every variation counts as the same item. Exclude the listing from store-wide order discounts **in Seller Hub** (the API can't edit a running promotion).
+6. All checklist cards go into the menu, quantity 0 for ones not in hand (OutOfStockControl keeps them visible as out of stock).
+7. Ongoing counts: user types new copies in the sheet's **Add** column (G) → Claude reads it with the Sheets connector and runs `push_adds.py` (dry run, then `--apply`) → writes the printed `AVAILABLE` values to **Qty** (F) and clears Add. Price changes: `reprice.py --pct -10 --floor 0.99` → write `PRICES` to **Price** (H).
+
+**Scripts** (`.venv/bin/python you-pick/...`, all dry-run unless `--apply`, all re-read the listing and report mismatches):
+- `push_adds.py --item N --checklist X --adds '{"31":2}'` — new available = current available + add (negative allowed, never below 0); restores any checklist card missing from the menu at the checklist price; keeps live prices; stops if the menu has cards not on the checklist.
+- `reprice.py --item N --checklist X --pct P [--floor 0.99]` — keeps quantities, rewrites the checklist's Price column.
+- `count_video/count_video.py VIDEO --checklist X` — counts cards from a video of card backs (macOS AVFoundation + Vision OCR via `read_frames.swift`, compiled automatically; identifies by player name, the number only confirms). **Tested on a synthetic video only, never a real clip.** Writes `runs/<video>/counts.csv` + review frames.
+
+**Decisions (don't re-litigate):**
+- Do **not** change the Stadium Club listing description (user said no, even to fix the stale line "A card marked out of stock has sold out").
+- Counting: the user types counts in the sheet; photo-grid and typed-list counting ideas were rejected; video of card backs is the AI option.
+- The $5-off coded coupon (PACFANHOBBY26) may stay on the listing; the "30% off $2 cards" order discount excludes it.
+- Price floor $0.99 (eBay minimum).
+
+**Gotchas:**
+- A variation's `<Quantity>` **includes copies already sold**: send `sold + available`. Every ReviseFixedPriceItem sends the full VariationSpecificsSet plus every variation, XML-escaped (accents and apostrophes in names). Parse responses from `r.content` bytes.
+- **eBay refuses any price below $0.99 and rejects the whole revise** (nothing changes).
+- Zero-quantity variations disappeared once (likely a Seller Hub save); `push_adds.py` puts them back.
+- `UploadSiteHostedPictures` returns 404 (retired); use the Media API helper.
+- Running promotions: PUT returns error 38240; ORDER_DISCOUNT also requires a description.
+- Token: `EBAY_REFRESH_TOKEN_WRITE` with scopes `api_scope` + `sell.inventory` works for Trading calls; Marketing calls use `EBAY_REFRESH_TOKEN`.
+- The service account has **no access** to the You Pick sheet; Claude reads/writes it via the Google Sheets connector (writing a note with `updateCells` + `userEnteredValue` in the field mask wipes the cell value).
+- `you-pick/` is **not committed to git yet** (scripts, set data, brand logo).
+
 ## Key Commands
 
 ```bash

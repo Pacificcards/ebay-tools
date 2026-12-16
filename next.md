@@ -1,5 +1,16 @@
 # Next Steps
 
+## You Pick listings (Stadium Club live 2026-12-15, listing 287800603801)
+
+1. **Reuse the workflow for the next You Pick set** — copy `you-pick/sc25/` to a new set folder, user makes the draft with a "You Pick" variation, then checklist → sheet → graphics → description → volume discount → push (steps in CLAUDE.md §11). (user)
+2. **Commit `you-pick/` to git** — scripts and set data exist only locally; one disk problem loses the workflow. (suggested)
+3. **Fill the 31 zero-count Stadium Club cards** (Luka, Giannis, Edwards, Jokić, most early rookies) if they're in hand, via the Add column. (suggested)
+4. **Test the video counter on a real clip** — only proven on a synthetic video; first real run should be a short clip of ~10 known cards. (suggested)
+5. **Generalize the per-set scripts** — `build_sheet_data.py` and `make_graphics.py` hardcode the Stadium Club competitor listing, card ranges (Legends #171–200) and title; turn those into arguments when the second set starts, not before. (suggested)
+6. **Optional: share the You Pick sheet with the service account** — would let a script sync sheet → eBay without Claude in the loop. (suggested)
+
+---
+
 ## Whatnot earnings → P&L (live 2026-12-15)
 
 1. **Check the first scheduled run (3 AM PT 2026-12-16)** — "Fetch Whatnot earnings" should log order counts for 4+ shows and no warning; WhatNot Shows tab should read "X of Y". (suggested)
