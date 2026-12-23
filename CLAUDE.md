@@ -453,7 +453,7 @@ Football is fully counted and priced. All individual football base/rookie listin
 - Pricing: football started at seller brtsportscards' prices, then 17 cards were set by hand (2026-12-22/23; the checklists and sheet hold them), so do not re-match BRT over them. Baseball = atlas_vault_co minus 15%, **already applied, do not run it again**.
 - All You Pick listings stay out of the "$5 and under" store category (49375940018).
 - Title format `You Pick / Set Complete <set> <card range> <deal>`; menu names `#301 Carson Beck - Arizona Cardinals RC`; photo headers use team abbreviations plus page, e.g. `AZ – BOS (1/6)`.
-- When a card is in You Pick, its individual base listing is ended (Mendoza is the only exception). Parallels, inserts and autos stay as individual listings (59 football, 22 Stadium Club NBA).
+- When a card is in You Pick, its individual base listing is ended (Mendoza is the only exception). Parallels, inserts and autos have no You Pick spot and are still open as individual listings (59 football, 22 Stadium Club NBA). **Unconfirmed:** the user said Mendoza is "the only individual listing i want open"; Claude took that to mean base cards only and asked, no answer yet.
 - Competitor prices are shown in chat; don't add competitor columns to the sheet.
 - **Never touch listing 287171146041** (Pokemon 15 Card Lot). The user also wants 287174899171 (15 Card Football Lot) kept.
 

@@ -3,13 +3,14 @@
 ## You Pick listings (five live, see CLAUDE.md §11)
 
 1. **Enter baseball counts** — 2026 Chrome Update Baseball (287812120673) is live with every card at 0; user types counts in the sheet, Claude pushes them. (user)
-2. **Commit `you-pick/` to git** — scripts and set data exist only locally; one disk problem loses the workflow. (suggested)
-3. **Move the 4 baseball base singles into You Pick** — Wood 287795772174, Bazzana 287795771990, Basallo 287795772077, Griffin 287795772032; same treatment as football once baseball is counted. (suggested)
-4. **Take Stadium Club out of "Buy 2 Get 1 Free - You Picks"** — it was in both You Pick discounts at the last check; Seller Hub only. (suggested)
-5. **Restock check: JSN #266 and Omar Cooper Jr. #377** — both sold out in football; also look for Purdy #254, which other sellers sell at about $28. (suggested)
-6. **Remake the Stadium Club photos with the new logo** — the other listings already use it. (suggested)
-7. **Generalize the per-set scripts** — each set still has its own copy of the build and graphics scripts; worth it before the next set. (suggested)
-8. **Test the video counter on a real clip** — only proven on a synthetic video. (suggested)
+2. **Confirm the 59 football parallels, inserts and autos stay open** — ending them would take them off sale completely, since You Pick only covers base and rookies. (suggested)
+3. **Commit `you-pick/` to git** — scripts and set data exist only locally; one disk problem loses the workflow. (suggested)
+4. **Move the 4 baseball base singles into You Pick** — Wood 287795772174, Bazzana 287795771990, Basallo 287795772077, Griffin 287795772032; same treatment as football once baseball is counted. (suggested)
+5. **Take Stadium Club out of "Buy 2 Get 1 Free - You Picks"** — it was in both You Pick discounts at the last check; Seller Hub only. (suggested)
+6. **Restock check: JSN #266 and Omar Cooper Jr. #377** — both sold out in football; also look for Purdy #254, which other sellers sell at about $28. (suggested)
+7. **Remake the Stadium Club photos with the new logo** — the other listings already use it. (suggested)
+8. **Generalize the per-set scripts** — each set still has its own copy of the build and graphics scripts; worth it before the next set. (suggested)
+9. **Test the video counter on a real clip** — only proven on a synthetic video. (suggested)
 
 ---
 
