@@ -419,14 +419,24 @@ View-only Google Sheet ("anyone with the link → Viewer") listing selected acti
 ### 11. You Pick listings (`you-pick/`) — reusable workflow
 One multi-variation eBay listing per set where the buyer picks single cards from a menu ("You Pick" variation). Run locally by Claude through the Trading API; no GitHub Action. Started 2026-12-15. **The user wants this reused for future You Pick listings**: copy the per-set folder (`sc25/`) to a new one and repeat the steps.
 
-**Live example:** 2025-26 Topps Stadium Club NBA base, **listing 287800603801**, set folder `you-pick/sc25/`, control sheet "You Pick - 2025-26 Stadium Club Basketball" (ID `1UDvxcyF8A4zcK3eGElZDVqmOQfxgUvP9q8RVUKWXU-4`, tab `Cards`). Status 2026-12-15: all 200 cards in the menu, 373 copies / 169 cards in stock, 0 sold; prices cut 10% (floor $0.99) the same day.
+**Current status (2026-12-23):** five live listings, one Google Sheet (ID `1UDvxcyF8A4zcK3eGElZDVqmOQfxgUvP9q8RVUKWXU-4`), one tab per set:
+
+| Set (folder) | Listing | Sheet tab | Copies / sold |
+|---|---|---|---|
+| 2025-26 Stadium Club NBA (`sc25/`) | 287800603801 | `Cards` | 363 / 26 |
+| Pikachu 30th Celebration (`pikachu30/`) | 287812090390 | `30th Pikachu` | 37 / 0 |
+| 2026 Chrome Update Baseball (`tcu26/`) | 287812120673 | `2026 Chrome Update` | 0 / 0 (user still to count) |
+| 2026 Chrome Football #1-200 (`tcfb26/`) | 287812144207 | `2026 Chrome Football` | 185 / 0 |
+| 2026 Chrome Football #201-400 (`tcfb26/`) | 287812149858 | `2026 Chrome Football` | 140 / 5 |
+
+Football is fully counted and priced. All individual football base/rookie listings were ended and moved into You Pick, except Fernando Mendoza #351 (287739949362, $9.95). No individual Stadium Club NBA base listings remain.
 
 **Workflow (in order):**
 1. User creates the listing as a draft in Seller Hub with one variation named **"You Pick"** (any value), publishes it, and gives the item number. Shipping/weight are the user's job (Stadium Club uses ESE free shipping).
 2. Checklist → `checklist.txt` → `build_sheet_data.py` builds `checklist.csv` (Card #, Player, Team, RC / Legend, Variation name `"<#> <Player> <Team nickname>"`, Qty, Price, Competitor price) using a competitor's You Pick listing (Browse API, read-only) for "match competitor" prices. Uploaded as the Google Sheet.
 3. `make_graphics.py`: 1600×1600 checklist images, **teams A–Z by city, 5 per image** (user: nobody knows divisions), Pacific Cards Co-Op logo from `you-pick/brand/`, players A–Z by first name, Legends placed with their team and tagged LEGEND. Uploaded via `listings-publisher/images.py upload()` (Media API); URLs in `graphics_urls.json`. Photo order: user's own photo first, then the graphics.
 4. `description.html`: modelled on examples the user liked; the boxed "How to Order and Get Your Discount" steps (add to cart, don't Buy It Now, check out once) were the part they valued most.
-5. Volume discount on this listing only (Marketing API `item_promotion`, VOLUME_DISCOUNT, `INVENTORY_BY_VALUE` with the one listing id): 2 = 10%, 3 = 15%, 4+ = 20%. Every variation counts as the same item. Exclude the listing from store-wide order discounts **in Seller Hub** (the API can't edit a running promotion).
+5. Discount: the user sets "Buy 3 Get 2 Free - You Picks" (both football, Stadium Club, baseball) or "Buy 2 Get 1 Free - You Picks" (Pikachu; Stadium Club was also in it at the last check 2026-12-22) in Seller Hub. The original method was a volume discount on one listing (Marketing API `item_promotion`, VOLUME_DISCOUNT, `INVENTORY_BY_VALUE` with the one listing id): 2 = 10%, 3 = 15%, 4+ = 20%. Every variation counts as the same item. Exclude the listing from store-wide order discounts **in Seller Hub** (the API can't edit a running promotion).
 6. All checklist cards go into the menu, quantity 0 for ones not in hand (OutOfStockControl keeps them visible as out of stock).
 7. Ongoing counts: user types new copies in the sheet's **Add** column (G) → Claude reads it with the Sheets connector and runs `push_adds.py` (dry run, then `--apply`) → writes the printed `AVAILABLE` values to **Qty** (F) and clears Add. Price changes: `reprice.py --pct -10 --floor 0.99` → write `PRICES` to **Price** (H).
 
@@ -439,11 +449,22 @@ One multi-variation eBay listing per set where the buyer picks single cards from
 - Do **not** change the Stadium Club listing description (user said no, even to fix the stale line "A card marked out of stock has sold out").
 - Counting: the user types counts in the sheet; photo-grid and typed-list counting ideas were rejected; video of card backs is the AI option.
 - The $5-off coded coupon (PACFANHOBBY26) may stay on the listing; the "30% off $2 cards" order discount excludes it.
-- Price floor $0.99 (eBay minimum).
+- eBay's minimum price is $0.99; the user's floor for football and baseball is **$1.25**.
+- Pricing: football started at seller brtsportscards' prices, then 17 cards were set by hand (2026-12-22/23; the checklists and sheet hold them), so do not re-match BRT over them. Baseball = atlas_vault_co minus 15%, **already applied, do not run it again**.
+- All You Pick listings stay out of the "$5 and under" store category (49375940018).
+- Title format `You Pick / Set Complete <set> <card range> <deal>`; menu names `#301 Carson Beck - Arizona Cardinals RC`; photo headers use team abbreviations plus page, e.g. `AZ – BOS (1/6)`.
+- When a card is in You Pick, its individual base listing is ended (Mendoza is the only exception). Parallels, inserts and autos stay as individual listings (59 football, 22 Stadium Club NBA).
+- Competitor prices are shown in chat; don't add competitor columns to the sheet.
+- **Never touch listing 287171146041** (Pokemon 15 Card Lot). The user also wants 287174899171 (15 Card Football Lot) kept.
 
 **Gotchas:**
-- A variation's `<Quantity>` **includes copies already sold**: send `sold + available`. Every ReviseFixedPriceItem sends the full VariationSpecificsSet plus every variation, XML-escaped (accents and apostrophes in names). Parse responses from `r.content` bytes.
+- A variation's `<Quantity>` **read** from GetItem includes copies already sold, but the `<Quantity>` **sent** in ReviseFixedPriceItem is the AVAILABLE count: send `available` only. (Proven 2026-12-23: sending sold + available put 5 sold football copies back on sale; fixed the same day, scripts corrected.) Every ReviseFixedPriceItem sends the full VariationSpecificsSet plus every variation, XML-escaped (accents and apostrophes in names). Parse responses from `r.content` bytes.
 - **eBay refuses any price below $0.99 and rejects the whole revise** (nothing changes).
+- **GetMyeBaySelling's active list is stale** and still returns listings that ended (927 seen vs 681 real on 2026-12-23). Confirm with GetItem `<ListingStatus>` before saying a listing is active.
+- When moving a single into You Pick: end it, confirm it ended with 0 sold, then add the copy.
+- The sheet's **Qty** does not subtract sales; Claude sets it from the live listing. The user sometimes types counts straight into Qty or enters totals in Add: compare with live stock before pushing.
+- `reprice.py` assumes the menu is called "You Pick" and does not resend per-card pictures: do not use it on Pikachu (menu "Pika Rare"). `tcfb26/build_menu.py` and `tcu26/build_menu.py` set every quantity to 0: never rerun them on a stocked listing.
+- `update_details.py` for a set changes title/photos/description/specifics; delete `graphics_urls*.json` after remaking graphics.
 - Zero-quantity variations disappeared once (likely a Seller Hub save); `push_adds.py` puts them back.
 - `UploadSiteHostedPictures` returns 404 (retired); use the Media API helper.
 - Running promotions: PUT returns error 38240; ORDER_DISCOUNT also requires a description.

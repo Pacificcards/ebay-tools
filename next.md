@@ -1,13 +1,15 @@
 # Next Steps
 
-## You Pick listings (Stadium Club live 2026-12-15, listing 287800603801)
+## You Pick listings (five live, see CLAUDE.md §11)
 
-1. **Reuse the workflow for the next You Pick set** — copy `you-pick/sc25/` to a new set folder, user makes the draft with a "You Pick" variation, then checklist → sheet → graphics → description → volume discount → push (steps in CLAUDE.md §11). (user)
+1. **Enter baseball counts** — 2026 Chrome Update Baseball (287812120673) is live with every card at 0; user types counts in the sheet, Claude pushes them. (user)
 2. **Commit `you-pick/` to git** — scripts and set data exist only locally; one disk problem loses the workflow. (suggested)
-3. **Fill the 31 zero-count Stadium Club cards** (Luka, Giannis, Edwards, Jokić, most early rookies) if they're in hand, via the Add column. (suggested)
-4. **Test the video counter on a real clip** — only proven on a synthetic video; first real run should be a short clip of ~10 known cards. (suggested)
-5. **Generalize the per-set scripts** — `build_sheet_data.py` and `make_graphics.py` hardcode the Stadium Club competitor listing, card ranges (Legends #171–200) and title; turn those into arguments when the second set starts, not before. (suggested)
-6. **Optional: share the You Pick sheet with the service account** — would let a script sync sheet → eBay without Claude in the loop. (suggested)
+3. **Move the 4 baseball base singles into You Pick** — Wood 287795772174, Bazzana 287795771990, Basallo 287795772077, Griffin 287795772032; same treatment as football once baseball is counted. (suggested)
+4. **Take Stadium Club out of "Buy 2 Get 1 Free - You Picks"** — it was in both You Pick discounts at the last check; Seller Hub only. (suggested)
+5. **Restock check: JSN #266 and Omar Cooper Jr. #377** — both sold out in football; also look for Purdy #254, which other sellers sell at about $28. (suggested)
+6. **Remake the Stadium Club photos with the new logo** — the other listings already use it. (suggested)
+7. **Generalize the per-set scripts** — each set still has its own copy of the build and graphics scripts; worth it before the next set. (suggested)
+8. **Test the video counter on a real clip** — only proven on a synthetic video. (suggested)
 
 ---
 
