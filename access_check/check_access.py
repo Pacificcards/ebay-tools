@@ -216,26 +216,82 @@ def check_send_call(name, token):
         print(f"{label}: {ack} {errors}")
 
 
+def check_label_timing(token):
+    """When does an order turn 'shipped' compared with the label purchase? Prints minutes only."""
+    print("== label timing")
+    labels = {}
+    for t in paged(FINANCES_URL, token, {"filter": f"transactionDate:[{iso(NOW - timedelta(days=30))}..{iso(NOW)}],"
+                                         "transactionType:{SHIPPING_LABEL}"}, "transactions",
+                   {"X-EBAY-C-MARKETPLACE-ID": "EBAY_US"}):
+        if t.get("orderId") and t.get("bookingEntry") == "DEBIT":
+            labels.setdefault(t["orderId"], []).append(parse_dt(t["transactionDate"]))
+    orders = paged(ORDERS_URL, token, {"filter": f"creationdate:[{iso(NOW - timedelta(days=30))}..{iso(NOW)}]"}, "orders")
+    status = {o["orderId"]: o for o in orders}
+    shipped, page = {}, 1
+    while True:
+        root, ack, errors = trading(token, "GetOrders", (
+            f"<CreateTimeFrom>{iso(NOW - timedelta(days=29))}</CreateTimeFrom><CreateTimeTo>{iso(NOW)}</CreateTimeTo>"
+            "<OrderRole>Seller</OrderRole><OrderStatus>All</OrderStatus><Pagination><EntriesPerPage>100</EntriesPerPage>"
+            f"<PageNumber>{page}</PageNumber></Pagination>"))
+        if ack not in ("Success", "Warning"):
+            print(f"GetOrders: {ack} {errors}")
+            break
+        for o in root.findall("e:OrderArray/e:Order", NS):
+            raw = o.findtext("e:ShippedTime", namespaces=NS)
+            if raw:
+                shipped[o.findtext("e:OrderID", namespaces=NS)] = parse_dt(raw)
+        if root.findtext("e:HasMoreOrders", namespaces=NS) != "true":
+            break
+        page += 1
+    print(f"orders with a shipped time {len(shipped)}; exactly midnight UTC "
+          f"{sum(d.strftime('%H%M%S') == '000000' for d in shipped.values())}; hours UTC "
+          f"{dict(sorted(Counter(d.hour for d in shipped.values()).items()))}")
+    print(f"label charge hours UTC {dict(sorted(Counter(min(v).hour for v in labels.values()).items()))}")
+    for label, times in (("shipped time", shipped),
+                         ("order last changed", {k: parse_dt(o["lastModifiedDate"]) for k, o in status.items()})):
+        lag = sorted((times[k] - min(v)).total_seconds() / 60 for k, v in labels.items() if k in times)
+        if lag:
+            q = [round(lag[int(len(lag) * f)], 1) for f in (0, .1, .25, .5, .75, .9)] + [round(lag[-1], 1)]
+            print(f"{label} minus label charge, minutes (0/10/25/50/75/90/100%), n {len(lag)}: {q}; "
+                  f"within 5 minutes {sum(abs(x) <= 5 for x in lag)}")
+    newest = max((min(v), k) for k, v in labels.items())
+    print(f"newest label was {(NOW - newest[0]).total_seconds() / 3600:.1f} hours ago; its order reads "
+          f"{(status.get(newest[1]) or {}).get('orderFulfillmentStatus')}")
+
+
+def check_quotas():
+    """Which calls this app has an allowance for (app-level sign-in, no user data)."""
+    print("== call allowances for the app")
+    creds = base64.b64encode(f"{os.environ['EBAY_CLIENT_ID']}:{os.environ['EBAY_CLIENT_SECRET']}".encode()).decode()
+    tok = requests.post(TOKEN_URL, headers={"Authorization": f"Basic {creds}"}, timeout=30,
+                        data={"grant_type": "client_credentials", "scope": BASE}).json().get("access_token")
+    r = requests.get("https://api.ebay.com/developer/analytics/v1_beta/rate_limit/",
+                     headers={"Authorization": f"Bearer {tok}"}, timeout=30)
+    print(f"HTTP {r.status_code}")
+    for api in (r.json().get("rateLimits", []) if r.ok else []):
+        for res in api.get("resources", []):
+            text = f"{api.get('apiContext')} {api.get('apiName')} {res.get('name')}"
+            if any(w in text.lower() for w in ("message", "conversation", "fulfillment", "getorders", "tradingapi")):
+                print(f"  {text}: {[(x.get('limit'), x.get('remaining'), x.get('timeWindow')) for x in res.get('rates', [])]}")
+
+
+def check_send_probe(token):
+    print("== send call without a recipient (nothing can be delivered)")
+    subject = "<Subject>check</Subject><QuestionType>Shipping</QuestionType>"
+    for label, call, inner in (
+            ("no recipient, listing or text", "AddMemberMessageAAQToPartner", f"<MemberMessage>{subject}</MemberMessage>"),
+            ("listing 0, no recipient or text", "AddMemberMessageAAQToPartner",
+             f"<ItemID>0</ItemID><MemberMessage>{subject}</MemberMessage>"),
+            ("reply call, no recipient, listing or text", "AddMemberMessageRTQ", f"<MemberMessage>{subject}</MemberMessage>")):
+        _, ack, errors = trading(token, call, inner)
+        print(f"{call}, {label}: {ack} {errors}")
+
+
 def main():
-    tokens = {n: os.environ.get(n, "") for n in ("READ", "SCHEDULER", "WRITE")}
-    check_scopes(tokens)
-    access = {n: mint(t)[0] for n, t in tokens.items() if t}
-    access = {n: t for n, t in access.items() if t}
-    print("== newer Message API")
-    for n, t in access.items():
-        check_rest_messages(n, t)
-    ids = {}
-    for n, t in access.items():
-        root, ack, errors = trading(t, "GetUser", "")
-        ids[n] = root.findtext("e:User/e:UserID", namespaces=NS)
-        print(f"{n} GetUser: {ack} {errors}")
-    print(f"sign-ins on the same eBay account: {len(set(ids.values())) == 1}")
-    orders = paged(ORDERS_URL, access["READ"],
-                   {"filter": f"creationdate:[{iso(NOW - timedelta(days=89))}..{iso(NOW)}]"}, "orders")
-    buyers = {((o.get("buyer") or {}).get("username") or "").lower() for o in orders} - {""}
-    check_orders(access["READ"], orders)
-    check_trading_messages("READ", access["READ"], buyers)
-    check_send_call("READ", access["READ"])
+    token = mint(os.environ["READ"])[0]
+    check_quotas()
+    check_label_timing(token)
+    check_send_probe(token)
 
 
 if __name__ == "__main__":
