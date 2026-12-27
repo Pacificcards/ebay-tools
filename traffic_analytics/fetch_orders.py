@@ -11,6 +11,7 @@ import requests
 
 from shared.db import get_connection
 from shared.ebay_auth import get_access_token
+from traffic_analytics.buyer_keys import buyer_key, ensure_schema_and_secret
 
 ORDERS_URL = "https://api.ebay.com/sell/fulfillment/v1/order"
 PAGE_LIMIT = 200
@@ -81,6 +82,8 @@ def _to_rows(order: dict) -> list[dict]:
     price_subtotal = float(pricing.get("priceSubtotal", {}).get("value") or 0)
 
     line_items = order.get("lineItems", [])
+    # Used only to compute buyer_key; never stored or printed.
+    username = (order.get("buyer") or {}).get("username")
     rows = []
 
     for item in line_items:
@@ -107,6 +110,7 @@ def _to_rows(order: dict) -> list[dict]:
             "sale_price":    item_price,
             "shipping_price": shipping_portion if shipping_portion > 0 else None,
             "title":         item.get("title"),
+            "buyer_username": username,
         })
 
     return rows
@@ -122,19 +126,23 @@ def _upsert(rows: list[dict]) -> None:
     conn = get_connection()
     try:
         with conn, conn.cursor() as cur:
+            secret = ensure_schema_and_secret(cur)
             for row in rows:
+                params = {k: v for k, v in row.items() if k != "buyer_username"}
+                params["buyer_key"] = buyer_key(secret, row.get("buyer_username"))
                 cur.execute(
                     """
-                    INSERT INTO orders_raw (order_id, listing_id, order_date, quantity, sale_price, shipping_price, title)
-                    VALUES (%(order_id)s, %(listing_id)s, %(order_date)s, %(quantity)s, %(sale_price)s, %(shipping_price)s, %(title)s)
+                    INSERT INTO orders_raw (order_id, listing_id, order_date, quantity, sale_price, shipping_price, title, buyer_key)
+                    VALUES (%(order_id)s, %(listing_id)s, %(order_date)s, %(quantity)s, %(sale_price)s, %(shipping_price)s, %(title)s, %(buyer_key)s)
                     ON CONFLICT (order_id) DO UPDATE SET
                         quantity       = EXCLUDED.quantity,
                         sale_price     = EXCLUDED.sale_price,
                         shipping_price = EXCLUDED.shipping_price,
                         title          = EXCLUDED.title,
+                        buyer_key      = COALESCE(EXCLUDED.buyer_key, orders_raw.buyer_key),
                         fetched_at     = NOW()
                     """,
-                    row,
+                    params,
                 )
     finally:
         conn.close()

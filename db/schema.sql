@@ -57,6 +57,14 @@ CREATE TABLE IF NOT EXISTS orders_raw (
     fetched_at      TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- Scrambled eBay buyer ID for counting repeat buyers (traffic_analytics/buyer_keys.py).
+ALTER TABLE orders_raw ADD COLUMN IF NOT EXISTS buyer_key TEXT;
+CREATE TABLE IF NOT EXISTS buyer_hash_secret (
+    id      INTEGER PRIMARY KEY CHECK (id = 1),
+    secret  TEXT NOT NULL
+);
+ALTER TABLE buyer_hash_secret ENABLE ROW LEVEL SECURITY;
+
 CREATE TABLE IF NOT EXISTS listing_metrics_computed (
     id                  SERIAL PRIMARY KEY,
     listing_id          TEXT NOT NULL,
