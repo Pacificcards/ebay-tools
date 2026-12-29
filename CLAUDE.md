@@ -419,14 +419,14 @@ View-only Google Sheet ("anyone with the link → Viewer") listing selected acti
 ### 11. You Pick listings (`you-pick/`) — reusable workflow
 One multi-variation eBay listing per set where the buyer picks single cards from a menu ("You Pick" variation). Run locally by Claude through the Trading API; no GitHub Action. Started 2026-12-15. **The user wants this reused for future You Pick listings**: copy the per-set folder (`sc25/`) to a new one and repeat the steps.
 
-**Current status (2026-12-23):** five live listings, one Google Sheet (ID `1UDvxcyF8A4zcK3eGElZDVqmOQfxgUvP9q8RVUKWXU-4`), one tab per set:
+**Current status (2026-12-28):** five live listings, one Google Sheet (ID `1UDvxcyF8A4zcK3eGElZDVqmOQfxgUvP9q8RVUKWXU-4`), one tab per set:
 
 | Set (folder) | Listing | Sheet tab | Copies / sold |
 |---|---|---|---|
 | 2025-26 Stadium Club NBA (`sc25/`) | 287800603801 | `Cards` | 363 / 26 |
 | Pikachu 30th Celebration (`pikachu30/`) | 287812090390 | `30th Pikachu` | 37 / 0 |
 | 2026 Chrome Update Baseball (`tcu26/`) | 287812120673 | `2026 Chrome Update` | 0 / 0 (user still to count) |
-| 2026 Chrome Football #1-200 (`tcfb26/`) | 287812144207 | `2026 Chrome Football` | 185 / 0 |
+| 2026 Chrome Football #1-200 (`tcfb26/`) | 287812144207 | `2026 Chrome Football` | 184 / 2 (2026-12-28; Josh Allen #29 restocked) |
 | 2026 Chrome Football #201-400 (`tcfb26/`) | 287812149858 | `2026 Chrome Football` | 140 / 5 |
 
 Football is fully counted and priced. All individual football base/rookie listings were ended and moved into You Pick, except Fernando Mendoza #351 (287739949362, $9.95). No individual Stadium Club NBA base listings remain.
@@ -449,8 +449,10 @@ Football is fully counted and priced. All individual football base/rookie listin
 - Do **not** change the Stadium Club listing description (user said no, even to fix the stale line "A card marked out of stock has sold out").
 - Counting: the user types counts in the sheet; photo-grid and typed-list counting ideas were rejected; video of card backs is the AI option.
 - The $5-off coded coupon (PACFANHOBBY26) may stay on the listing; the "30% off $2 cards" order discount excludes it.
-- eBay's minimum price is $0.99; the user's floor for football and baseball is **$1.25**.
+- eBay's minimum price is $0.99; the user's floor for football and baseball is **$1.25**. Football rookies (#301-400) have a **$1.95** floor (2026-12-28).
 - Pricing: football started at seller brtsportscards' prices, then 17 cards were set by hand (2026-12-22/23; the checklists and sheet hold them), so do not re-match BRT over them. Baseball = atlas_vault_co minus 15%, **already applied, do not run it again**.
+- Pikachu (2026-12-28): prices match seller s.c-comics (336828019969) with a **$1.49** minimum; title is now `Pikachu 1-30 Pick Your Card 30th Celebration Pokemon TCG Holo Buy 2 Get 1 Free` (user's choice, an exception to the "You Pick / Set Complete" format).
+- Individually set football prices: Klubnik #376 $2.49 (2026-12-28).
 - All You Pick listings stay out of the "$5 and under" store category (49375940018).
 - Title format `You Pick / Set Complete <set> <card range> <deal>`; menu names `#301 Carson Beck - Arizona Cardinals RC`; photo headers use team abbreviations plus page, e.g. `AZ – BOS (1/6)`.
 - When a card is in You Pick, its individual base listing is ended (Mendoza is the only exception). Parallels, inserts and autos have no You Pick spot and are still open as individual listings (59 football, 22 Stadium Club NBA). **Unconfirmed:** the user said Mendoza is "the only individual listing i want open"; Claude took that to mean base cards only and asked, no answer yet.
@@ -471,6 +473,27 @@ Football is fully counted and priced. All individual football base/rookie listin
 - Token: `EBAY_REFRESH_TOKEN_WRITE` with scopes `api_scope` + `sell.inventory` works for Trading calls; Marketing calls use `EBAY_REFRESH_TOKEN`.
 - The service account has **no access** to the You Pick sheet; Claude reads/writes it via the Google Sheets connector (writing a note with `updateCells` + `userEnteredValue` in the field mask wipes the cell value).
 - `you-pick/` is **not committed to git yet** (scripts, set data, brand logo).
+- One-off single-card or per-card price changes: no script yet. Use `push_adds.py`'s helpers, resend every variation with its `available` count plus the live pictures (`menu_and_pictures`), then re-read and update the checklist and the sheet's Price column.
+
+### 12. Listing optimization (live listings, done by Claude through the Trading API)
+Audits and small edits to individual live listings, started 2026-12-28. Reuses `you-pick/push_adds.py` helpers (`token`, `call`); every edit is re-read and compared field by field.
+
+**Current status (2026-12-28):**
+- **Lorcana Wilds Unknown pack:** old 287728244539 (0 sold, 19 views in 6 weeks) ended and relisted as **287822349318**: $10.99, new title, the user's 3-pack graphic as main photo, loose packs (not sleeved). Still in store category "Sealed Sports"; a "Disney Lorcana" category (49440214018) exists.
+- **30th Celebration energy 8-pack 287789264369:** $2.99, title says "30th Celebration", new condition note.
+- **Graded slabs (19 reviewed, none sold in 30 days):** false autograph/vintage claims removed from Ichiro 287805924196, Brunson 287761246191, Mew ex 287730034116, Mew VMAX 287730045241 and the Knicks ticket 287777974705. New titles on Ace Bailey 287817030856, Caleb Downs 287732373455, Eevee ex 287777911685, Mike Trout 287804042127.
+
+**Decided (don't re-litigate):**
+- Slabs: prices stay; **Mienfoo 287777989696 stays as is** (user declined the "PSA" title fix); the other slab titles, TAG photo crops and detail cleanup were offered and the user stopped there.
+- Pikachu You Pick item details (Card Number "130", "Ash Ketchum") stay as they are (user: "don't worry about those").
+- Lorcana main photo has text and a frame, against eBay's picture guidance; user's choice. Fallback: same packs on plain white.
+
+**Gotchas:**
+- eBay's auto-filled item specifics and AI descriptions invent facts (autographs, signers, sleeved). Check them against the slab label or pack photo.
+- `ItemSpecifics` in a revise replaces the whole set: send all of them back.
+- Relist through the running Seller Hub (`POST /api/live-relist`, exact copy, logged), and relist after the edits, not before.
+- Best Offer listings return a harmless "immediate payment" Warning on every revise.
+- Compare competitors on delivered price; Browse API `get_items_by_item_group` reads their variation prices and sold counts.
 
 ## Key Commands
 
@@ -598,6 +621,7 @@ New subproject — see plan file at `/Users/eastcoastlimited/.claude/plans/fancy
 - User decisions: Whatnot gross = take-home (`transaction_amount`, after Whatnot fee + seller shipping); start 2026-11-01; PAT never expires; ad fees still parked. Full mechanics in the P&L section "Whatnot earnings ingest — LIVE".
 - Verified before going live: dry run 11/30 show = $173.90 exactly (hand entry), 12/6 = $102.02 (hand $102.00); new sheet queries run against live data via a rolled-back temp table. Backfill: 70 orders, $442.15. Push-run → P&L ingest green: 1,527 sales, 4 shows.
 - Same day, user deleted the 11/30 + 12/6 hand entries and set show groups on the WhatNot Shows tab (they persisted through the next sync). Then built X of Y: tab reads 30 of 30 / 30 of 30 / 10 of 60 / 0 of 30 (12/13 Blackout show, added before any order was final; group still blank).
+- **Checked 2026-12-28: working.** 268 orders / $1,962.36 match exactly across Whatnot's report, the database and the Monthly tab; 9 scheduled runs sampled, all fine; no refunds or other transaction types yet.
 - Gotcha: Whatnot's financial report lags payouts ~1 day (12/9 show had 25 orders `completed` but 10 in the report), so X trails delivered orders.
 - Postgres read-only sessions refuse even TEMP tables; to test new SQL against live data use a normal transaction with `CREATE TEMP TABLE ... ON COMMIT DROP` and roll back.
 

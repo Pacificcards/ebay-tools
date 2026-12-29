@@ -1,5 +1,13 @@
 # Next Steps
 
+## Listing optimization (see CLAUDE.md §12)
+
+1. **Check clicks on the changed listings around 2027-01-11** — Lorcana 287822349318, Pikachu 287812090390 and the 4 retitled slabs; old numbers to beat: Lorcana 19 views in 6 weeks, Pikachu 8 in 6 days. (suggested)
+2. **Finish Ace Bailey's details (287817030856, $400)** — name, team, autograph, RA-AB and /125 are missing and it sits in store category "Other". (suggested)
+3. **Move the Lorcana pack to the "Disney Lorcana" store category** — it is under "Sealed Sports". (suggested)
+4. **Revisit Pikachu #5, #9, #10, #12 if they don't sell** — they now cost more than hpstore777 delivered; $2.49 would beat both sellers. (suggested)
+5. **Restock Pikachu** — 12 of 30 are out of stock, including #18. (suggested)
+
 ## You Pick listings (five live, see CLAUDE.md §11)
 
 1. **Enter baseball counts** — 2026 Chrome Update Baseball (287812120673) is live with every card at 0; user types counts in the sheet, Claude pushes them. (user)
@@ -16,7 +24,7 @@
 
 ## Whatnot earnings → P&L (live 2026-12-15)
 
-1. **Check the first scheduled run (3 AM PT 2026-12-16)** — "Fetch Whatnot earnings" should log order counts for 4+ shows and no warning; WhatNot Shows tab should read "X of Y". (suggested)
+1. **Set a group for the 12/27 NFL Stadium Club show** — blank on the WhatNot Shows tab as of 2026-12-28, so its earnings would land ungrouped. (suggested)
 2. **Handle refunds / shipping charges / tips** — today they only raise a warning; WN refunds need their own handling because Monthly assumes Order Refunds are eBay. Build when the first one shows up. (suggested)
 3. **Whatnot ad fees per show** — parked by user; no API source, would be a hand-entered per-show column labelled "Ad Fee". (user, on hold)
 
