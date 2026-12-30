@@ -3,10 +3,9 @@
 ## Listing optimization (see CLAUDE.md §12)
 
 1. **Check clicks on the changed listings around 2027-01-11** — Lorcana 287822349318, Pikachu 287812090390 and the 4 retitled slabs; old numbers to beat: Lorcana 19 views in 6 weeks, Pikachu 8 in 6 days. (suggested)
-2. **Finish Ace Bailey's details (287817030856, $400)** — name, team, autograph, RA-AB and /125 are missing and it sits in store category "Other". (suggested)
-3. **Move the Lorcana pack to the "Disney Lorcana" store category** — it is under "Sealed Sports". (suggested)
-4. **Revisit Pikachu #5, #9, #10, #12 if they don't sell** — they now cost more than hpstore777 delivered; $2.49 would beat both sellers. (suggested)
-5. **Restock Pikachu** — 12 of 30 are out of stock, including #18. (suggested)
+2. **Revisit Pikachu #5, #9, #10, #12 if they don't sell** — they now cost more than hpstore777 delivered; $2.49 would beat both sellers. (suggested)
+3. **Restock Pikachu** — 12 of 30 are out of stock, including #18. (suggested)
+4. **List the 4 Pokémon cards the user asked about, if in hand** — Glaceon 025/131 ball pattern, Hisuian Arcanine 071, Electrode 088 cosmos holo, Piplup 035 reverse holo: none active, ended in the last 90 days, or drafted (2026-12-29). (suggested)
 
 ## You Pick listings (five live, see CLAUDE.md §11)
 

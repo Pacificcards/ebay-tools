@@ -419,17 +419,17 @@ View-only Google Sheet ("anyone with the link → Viewer") listing selected acti
 ### 11. You Pick listings (`you-pick/`) — reusable workflow
 One multi-variation eBay listing per set where the buyer picks single cards from a menu ("You Pick" variation). Run locally by Claude through the Trading API; no GitHub Action. Started 2026-12-15. **The user wants this reused for future You Pick listings**: copy the per-set folder (`sc25/`) to a new one and repeat the steps.
 
-**Current status (2026-12-28):** five live listings, one Google Sheet (ID `1UDvxcyF8A4zcK3eGElZDVqmOQfxgUvP9q8RVUKWXU-4`), one tab per set:
+**Current status (2026-12-29):** five live listings, one Google Sheet (ID `1UDvxcyF8A4zcK3eGElZDVqmOQfxgUvP9q8RVUKWXU-4`), one tab per set:
 
 | Set (folder) | Listing | Sheet tab | Copies / sold |
 |---|---|---|---|
 | 2025-26 Stadium Club NBA (`sc25/`) | 287800603801 | `Cards` | 363 / 26 |
 | Pikachu 30th Celebration (`pikachu30/`) | 287812090390 | `30th Pikachu` | 37 / 0 |
 | 2026 Chrome Update Baseball (`tcu26/`) | 287812120673 | `2026 Chrome Update` | 0 / 0 (user still to count) |
-| 2026 Chrome Football #1-200 (`tcfb26/`) | 287812144207 | `2026 Chrome Football` | 184 / 2 (2026-12-28; Josh Allen #29 restocked) |
-| 2026 Chrome Football #201-400 (`tcfb26/`) | 287812149858 | `2026 Chrome Football` | 140 / 5 |
+| 2026 Chrome Football #1-200 (`tcfb26/`) | 287812144207 | `2026 Chrome Football` | 226 / 3 (2026-12-29) |
+| 2026 Chrome Football #201-400 (`tcfb26/`) | 287812149858 | `2026 Chrome Football` | 164 / 6 (2026-12-29) |
 
-Football is fully counted and priced. All individual football base/rookie listings were ended and moved into You Pick, except Fernando Mendoza #351 (287739949362, $9.95). No individual Stadium Club NBA base listings remain.
+Football is fully counted and priced; new cards are added in batches through the Add column (65 copies + 1 Burrow + 1 Mahomes on 2026-12-29). All individual football base/rookie listings were ended and moved into You Pick, except Fernando Mendoza #351 (287739949362, $9.95). No individual Stadium Club NBA base listings remain.
 
 **Workflow (in order):**
 1. User creates the listing as a draft in Seller Hub with one variation named **"You Pick"** (any value), publishes it, and gives the item number. Shipping/weight are the user's job (Stadium Club uses ESE free shipping).
@@ -447,12 +447,12 @@ Football is fully counted and priced. All individual football base/rookie listin
 
 **Decisions (don't re-litigate):**
 - Do **not** change the Stadium Club listing description (user said no, even to fix the stale line "A card marked out of stock has sold out").
-- Counting: the user types counts in the sheet; photo-grid and typed-list counting ideas were rejected; video of card backs is the AI option.
+- Counting: the user types counts in the sheet; photo-grid and typed-list counting ideas were rejected (typing card numbers in chat tried again 2026-12-29 and dropped: "not very efficient"; the Add column is the way, trigger phrase "push the adds"); video of card backs is the AI option.
 - The $5-off coded coupon (PACFANHOBBY26) may stay on the listing; the "30% off $2 cards" order discount excludes it.
 - eBay's minimum price is $0.99; the user's floor for football and baseball is **$1.25**. Football rookies (#301-400) have a **$1.95** floor (2026-12-28).
 - Pricing: football started at seller brtsportscards' prices, then 17 cards were set by hand (2026-12-22/23; the checklists and sheet hold them), so do not re-match BRT over them. Baseball = atlas_vault_co minus 15%, **already applied, do not run it again**.
 - Pikachu (2026-12-28): prices match seller s.c-comics (336828019969) with a **$1.49** minimum; title is now `Pikachu 1-30 Pick Your Card 30th Celebration Pokemon TCG Holo Buy 2 Get 1 Free` (user's choice, an exception to the "You Pick / Set Complete" format).
-- Individually set football prices: Klubnik #376 $2.49 (2026-12-28).
+- Individually set football prices: Klubnik #376 $2.49 (2026-12-28), Josh Allen #29 $12.50 (2026-12-29; sold at $9.95 before). Burrow #57 $6.35 and Mahomes #144 $2.49 restocked with no price change (user).
 - All You Pick listings stay out of the "$5 and under" store category (49375940018).
 - Title format `You Pick / Set Complete <set> <card range> <deal>`; menu names `#301 Carson Beck - Arizona Cardinals RC`; photo headers use team abbreviations plus page, e.g. `AZ – BOS (1/6)`.
 - When a card is in You Pick, its individual base listing is ended (Mendoza is the only exception). Parallels, inserts and autos have no You Pick spot and are still open as individual listings (59 football, 22 Stadium Club NBA). **Unconfirmed:** the user said Mendoza is "the only individual listing i want open"; Claude took that to mean base cards only and asked, no answer yet.
@@ -478,10 +478,11 @@ Football is fully counted and priced. All individual football base/rookie listin
 ### 12. Listing optimization (live listings, done by Claude through the Trading API)
 Audits and small edits to individual live listings, started 2026-12-28. Reuses `you-pick/push_adds.py` helpers (`token`, `call`); every edit is re-read and compared field by field.
 
-**Current status (2026-12-28):**
-- **Lorcana Wilds Unknown pack:** old 287728244539 (0 sold, 19 views in 6 weeks) ended and relisted as **287822349318**: $10.99, new title, the user's 3-pack graphic as main photo, loose packs (not sleeved). Still in store category "Sealed Sports"; a "Disney Lorcana" category (49440214018) exists.
+**Current status (2026-12-29):**
+- **Konnor Griffin Purple Mojo /250 287823246024 ($19.95):** title, description, specifics and business rules set to the Seller Hub rules (it had been listed in eBay with autofill: signed by Virgil van Dijk, /199, Pink Mojo).
+- **Lorcana Wilds Unknown pack:** old 287728244539 (0 sold, 19 views in 6 weeks) ended and relisted as **287822349318**: $10.99, new title, the user's 3-pack graphic as main photo, loose packs (not sleeved). Store category "Sealed Sports" is correct: sealed products go on the Sealed shelf only (pcc-seller-hub CLAUDE.md, store category restructure).
 - **30th Celebration energy 8-pack 287789264369:** $2.99, title says "30th Celebration", new condition note.
-- **Graded slabs (19 reviewed, none sold in 30 days):** false autograph/vintage claims removed from Ichiro 287805924196, Brunson 287761246191, Mew ex 287730034116, Mew VMAX 287730045241 and the Knicks ticket 287777974705. New titles on Ace Bailey 287817030856, Caleb Downs 287732373455, Eevee ex 287777911685, Mike Trout 287804042127.
+- **Graded slabs (19 reviewed, none sold in 30 days):** false autograph/vintage claims removed from Ichiro 287805924196, Brunson 287761246191, Mew ex 287730034116, Mew VMAX 287730045241 and the Knicks ticket 287777974705. New titles on Ace Bailey 287817030856, Caleb Downs 287732373455, Eevee ex 287777911685, Mike Trout 287804042127. Ace Bailey also got full item details and store categories Basketball + Graded (the graded-card rule).
 
 **Decided (don't re-litigate):**
 - Slabs: prices stay; **Mienfoo 287777989696 stays as is** (user declined the "PSA" title fix); the other slab titles, TAG photo crops and detail cleanup were offered and the user stopped there.
@@ -491,6 +492,8 @@ Audits and small edits to individual live listings, started 2026-12-28. Reuses `
 **Gotchas:**
 - eBay's auto-filled item specifics and AI descriptions invent facts (autographs, signers, sleeved). Check them against the slab label or pack photo.
 - `ItemSpecifics` in a revise replaces the whole set: send all of them back.
+- To apply the Seller Hub rules to a listing made outside it: run its own code (`buildTitle`, `buildDescription`, `priceRuleTerms`, `returnPolicyForPrice`, `storeCategoryTerms`) with Node plus a small resolve hook that adds `.ts` (no tsx/esbuild there), then send with ReviseFixedPriceItem. Crossing $20 changes shipping, returns and package.
+- Finding a card among our listings: `GetSellerList` by end time (now to +115 days = active, last 90 days = ended; older ones are not returned), with `IncludeVariations`.
 - Relist through the running Seller Hub (`POST /api/live-relist`, exact copy, logged), and relist after the edits, not before.
 - Best Offer listings return a harmless "immediate payment" Warning on every revise.
 - Compare competitors on delivered price; Browse API `get_items_by_item_group` reads their variation prices and sold counts.
