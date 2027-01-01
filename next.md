@@ -7,17 +7,20 @@
 3. **Restock Pikachu** — 12 of 30 are out of stock, including #18. (suggested)
 4. **List the 4 Pokémon cards the user asked about, if in hand** — Glaceon 025/131 ball pattern, Hisuian Arcanine 071, Electrode 088 cosmos holo, Piplup 035 reverse holo: none active, ended in the last 90 days, or drafted (2026-12-29). (suggested)
 
-## You Pick listings (five live, see CLAUDE.md §11)
+## You Pick listings (six live, see CLAUDE.md §11)
 
 1. **Enter baseball counts** — 2026 Chrome Update Baseball (287812120673) is live with every card at 0; user types counts in the sheet, Claude pushes them. (user)
-2. **Confirm the 59 football parallels, inserts and autos stay open** — ending them would take them off sale completely, since You Pick only covers base and rookies. (suggested)
-3. **Commit `you-pick/` to git** — scripts and set data exist only locally; one disk problem loses the workflow. (suggested)
-4. **Move the 4 baseball base singles into You Pick** — Wood 287795772174, Bazzana 287795771990, Basallo 287795772077, Griffin 287795772032; same treatment as football once baseball is counted. (suggested)
-5. **Take Stadium Club out of "Buy 2 Get 1 Free - You Picks"** — it was in both You Pick discounts at the last check; Seller Hub only. (suggested)
-6. **Restock check: JSN #266 and Omar Cooper Jr. #377** — both sold out in football; also look for Purdy #254, which other sellers sell at about $28. (suggested)
-7. **Remake the Stadium Club photos with the new logo** — the other listings already use it. (suggested)
-8. **Generalize the per-set scripts** — each set still has its own copy of the build and graphics scripts; worth it before the next set. (suggested)
-9. **Test the video counter on a real clip** — only proven on a synthetic video. (suggested)
+2. **Review Mars Attacks sales and pricing around 2027-01-11** — user set $1.59 / $1.99 "to see how sales go"; competitors are about $0.99-1.25 plus $0.78 shipping. (user)
+3. **Find out why Stadium Club isn't selling** — 0 sold 2026-12-30 to 2027-01-01 while naypriz (407387121265) sold about 40 at higher prices; check search visibility and ads before cutting prices. (suggested)
+4. **Restock Stadium Club stars** — 19 cards at 0, including LeBron (sold all 3), Flagg, Harper, Luka, Edwards, Cunningham. (suggested)
+5. **Commit `you-pick/` to git** — scripts and set data exist only locally; one disk problem loses the workflow. (suggested)
+6. **Confirm the 59 football parallels, inserts and autos stay open** — ending them would take them off sale completely, since You Pick only covers base and rookies. (suggested)
+7. **Recheck Mars Attacks base 34-50** — only #46 has stock, so a stack may have been missed in counting. (suggested)
+8. **Move the 4 baseball base singles into You Pick** — Wood 287795772174, Bazzana 287795771990, Basallo 287795772077, Griffin 287795772032; same treatment as football once baseball is counted. (suggested)
+9. **Restock check: JSN #266 and Omar Cooper Jr. #377** — both sold out in football; also look for Purdy #254, which other sellers sell at about $28. (suggested)
+10. **Remake the Stadium Club photos with the new logo** — the other listings already use it. (suggested)
+11. **Generalize the per-set scripts** — each set still has its own copy of the build and graphics scripts; worth it before the next set. (suggested)
+12. **Test the video counter on a real clip** — only proven on a synthetic video. (suggested)
 
 ---
 

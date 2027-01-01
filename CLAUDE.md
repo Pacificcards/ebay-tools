@@ -419,15 +419,16 @@ View-only Google Sheet ("anyone with the link → Viewer") listing selected acti
 ### 11. You Pick listings (`you-pick/`) — reusable workflow
 One multi-variation eBay listing per set where the buyer picks single cards from a menu ("You Pick" variation). Run locally by Claude through the Trading API; no GitHub Action. Started 2026-12-15. **The user wants this reused for future You Pick listings**: copy the per-set folder (`sc25/`) to a new one and repeat the steps.
 
-**Current status (2026-12-29):** five live listings, one Google Sheet (ID `1UDvxcyF8A4zcK3eGElZDVqmOQfxgUvP9q8RVUKWXU-4`), one tab per set:
+**Current status (2027-01-01):** six live listings, one Google Sheet (ID `1UDvxcyF8A4zcK3eGElZDVqmOQfxgUvP9q8RVUKWXU-4`), one tab per set:
 
 | Set (folder) | Listing | Sheet tab | Copies / sold |
 |---|---|---|---|
-| 2025-26 Stadium Club NBA (`sc25/`) | 287800603801 | `Cards` | 363 / 26 |
+| 2025-26 Stadium Club NBA (`sc25/`) | 287800603801 | `25-26 Stadium CLub` | 440 / 44 (2027-01-01; sheet, live stock and eBay sales records agreed on all 200 cards) |
 | Pikachu 30th Celebration (`pikachu30/`) | 287812090390 | `30th Pikachu` | 37 / 0 |
 | 2026 Chrome Update Baseball (`tcu26/`) | 287812120673 | `2026 Chrome Update` | 0 / 0 (user still to count) |
 | 2026 Chrome Football #1-200 (`tcfb26/`) | 287812144207 | `2026 Chrome Football` | 226 / 3 (2026-12-29) |
 | 2026 Chrome Football #201-400 (`tcfb26/`) | 287812149858 | `2026 Chrome Football` | 164 / 6 (2026-12-29) |
+| 2026 Topps Mars Attacks Christmas (`mars26/`) | 287829172222 | `2026 Mars Attacks Christmas` | 83 / 0 (2027-01-01, fully counted). Set up by `mars26/setup_listing.py` (one-time; use `push_adds.py` for stock); user assigns Buy 2 Get 1 Free in Seller Hub; store category Other (no non-sport shelf). 200 rows: 100 cards regular + Red (user's choice, 2027-01-01); Card # is `1` / `1 Red`; menu names `31 - Yetis` / `17 Red - Cabin Ablaze` (no #, user's choice); $1.59 regular / $1.99 Red (user, 2027-01-01; competitors 960236924428 and 137933997493 are $0.99-1.00 / $1.25 + $0.78 shipping); 4 graphics in number order; Red Characters A/B exist (seen in competitor listing 137933997493) |
 
 Football is fully counted and priced; new cards are added in batches through the Add column (65 copies + 1 Burrow + 1 Mahomes on 2026-12-29). All individual football base/rookie listings were ended and moved into You Pick, except Fernando Mendoza #351 (287739949362, $9.95). No individual Stadium Club NBA base listings remain.
 
@@ -436,7 +437,7 @@ Football is fully counted and priced; new cards are added in batches through the
 2. Checklist → `checklist.txt` → `build_sheet_data.py` builds `checklist.csv` (Card #, Player, Team, RC / Legend, Variation name `"<#> <Player> <Team nickname>"`, Qty, Price, Competitor price) using a competitor's You Pick listing (Browse API, read-only) for "match competitor" prices. Uploaded as the Google Sheet.
 3. `make_graphics.py`: 1600×1600 checklist images, **teams A–Z by city, 5 per image** (user: nobody knows divisions), Pacific Cards Co-Op logo from `you-pick/brand/`, players A–Z by first name, Legends placed with their team and tagged LEGEND. Uploaded via `listings-publisher/images.py upload()` (Media API); URLs in `graphics_urls.json`. Photo order: user's own photo first, then the graphics.
 4. `description.html`: modelled on examples the user liked; the boxed "How to Order and Get Your Discount" steps (add to cart, don't Buy It Now, check out once) were the part they valued most.
-5. Discount: the user sets "Buy 3 Get 2 Free - You Picks" (both football, Stadium Club, baseball) or "Buy 2 Get 1 Free - You Picks" (Pikachu; Stadium Club was also in it at the last check 2026-12-22) in Seller Hub. The original method was a volume discount on one listing (Marketing API `item_promotion`, VOLUME_DISCOUNT, `INVENTORY_BY_VALUE` with the one listing id): 2 = 10%, 3 = 15%, 4+ = 20%. Every variation counts as the same item. Exclude the listing from store-wide order discounts **in Seller Hub** (the API can't edit a running promotion).
+5. Discount: the user sets "Buy 3 Get 2 Free - You Picks" (both football, Stadium Club, baseball) or "Buy 2 Get 1 Free - You Picks" (Pikachu, Mars Attacks) in Seller Hub. Checked 2027-01-01: each listing is in only its own discount. The original method was a volume discount on one listing (Marketing API `item_promotion`, VOLUME_DISCOUNT, `INVENTORY_BY_VALUE` with the one listing id): 2 = 10%, 3 = 15%, 4+ = 20%. Every variation counts as the same item. Exclude the listing from store-wide order discounts **in Seller Hub** (the API can't edit a running promotion).
 6. All checklist cards go into the menu, quantity 0 for ones not in hand (OutOfStockControl keeps them visible as out of stock).
 7. Ongoing counts: user types new copies in the sheet's **Add** column (G) → Claude reads it with the Sheets connector and runs `push_adds.py` (dry run, then `--apply`) → writes the printed `AVAILABLE` values to **Qty** (F) and clears Add. Price changes: `reprice.py --pct -10 --floor 0.99` → write `PRICES` to **Price** (H).
 
@@ -448,9 +449,12 @@ Football is fully counted and priced; new cards are added in batches through the
 **Decisions (don't re-litigate):**
 - Do **not** change the Stadium Club listing description (user said no, even to fix the stale line "A card marked out of stock has sold out").
 - Counting: the user types counts in the sheet; photo-grid and typed-list counting ideas were rejected (typing card numbers in chat tried again 2026-12-29 and dropped: "not very efficient"; the Add column is the way, trigger phrase "push the adds"); video of card backs is the AI option.
-- The $5-off coded coupon (PACFANHOBBY26) may stay on the listing; the "30% off $2 cards" order discount excludes it.
+- The $5-off coded coupon (PACFANHOBBY26) may stay on the listing. The "30% off $2 cards" order discount is no longer running (checked 2027-01-01).
 - eBay's minimum price is $0.99; the user's floor for football and baseball is **$1.25**. Football rookies (#301-400) have a **$1.95** floor (2026-12-28).
 - Pricing: football started at seller brtsportscards' prices, then 17 cards were set by hand (2026-12-22/23; the checklists and sheet hold them), so do not re-match BRT over them. Baseball = atlas_vault_co minus 15%, **already applied, do not run it again**.
+- **Stadium Club prices (2027-01-01), all already applied, do not rerun:** most cards $0.99; 13 raised 2026-12-30 off seller naypriz_collectibles (407387121265); the 10 cards with 3+ copies priced above $0.99 cut 10%; then set by the user: Brunson #109 $1.89, and #17 63 65 107 117 118 182 186 $1.75. We are at or below naypriz on all 200.
+- Pricing comps: don't price off one seller. The user caught Brunson at $3.14-3.49 (set from naypriz's $3.99) when 53 single listings had a middle price of $2.03 delivered. Check live single listings of the plain base card too. For Stadium Club, the user treats naypriz as the comparison that matters.
+- Mars Attacks: the checklist is 100 cards, and the 200 variants are regular + Red (not 200 different cards).
 - Pikachu (2026-12-28): prices match seller s.c-comics (336828019969) with a **$1.49** minimum; title is now `Pikachu 1-30 Pick Your Card 30th Celebration Pokemon TCG Holo Buy 2 Get 1 Free` (user's choice, an exception to the "You Pick / Set Complete" format).
 - Individually set football prices: Klubnik #376 $2.49 (2026-12-28), Josh Allen #29 $12.50 (2026-12-29; sold at $9.95 before). Burrow #57 $6.35 and Mahomes #144 $2.49 restocked with no price change (user).
 - All You Pick listings stay out of the "$5 and under" store category (49375940018).
@@ -462,6 +466,8 @@ Football is fully counted and priced; new cards are added in batches through the
 **Gotchas:**
 - A variation's `<Quantity>` **read** from GetItem includes copies already sold, but the `<Quantity>` **sent** in ReviseFixedPriceItem is the AVAILABLE count: send `available` only. (Proven 2026-12-23: sending sold + available put 5 sold football copies back on sale; fixed the same day, scripts corrected.) Every ReviseFixedPriceItem sends the full VariationSpecificsSet plus every variation, XML-escaped (accents and apostrophes in names). Parse responses from `r.content` bytes.
 - **eBay refuses any price below $0.99 and rejects the whole revise** (nothing changes).
+- Item specific `Parallel/Variety` accepts one value only; Mars Attacks uses `Features: Base Set, Parallel/Variety` instead.
+- Before pushing adds, compare the sheet's Qty with live available, and sold counts with `GetItemTransactions` (30-day window), when the user asks that sales be accounted for.
 - **GetMyeBaySelling's active list is stale** and still returns listings that ended (927 seen vs 681 real on 2026-12-23). Confirm with GetItem `<ListingStatus>` before saying a listing is active.
 - When moving a single into You Pick: end it, confirm it ended with 0 sold, then add the copy.
 - The sheet's **Qty** does not subtract sales; Claude sets it from the live listing. The user sometimes types counts straight into Qty or enters totals in Add: compare with live stock before pushing.
