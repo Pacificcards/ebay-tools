@@ -32,7 +32,7 @@ Steps in order:
 ### 2. P&L Accounting (`pl/`)
 Google Sheets-based P&L. Script: `pl/sync_to_sheets.py`. Runs daily via `pl-ingest.yml` (triggers after analytics ingest). GitHub Action name: **"P&L ingest"** (triggerable manually from Actions tab).
 
-Sheet tabs: **Sales**, **Purchases**, **Ad Fees**, **P&L by Group**, **Monthly**, **New Entries**, **WhatNot Shows**
+Sheet tabs: **Sales**, **Purchases**, **Ad Fees**, **P&L by Group** (all dates), **P&L <year>** (one per year from 2026, added automatically), **Monthly**, **New Entries**, **WhatNot Shows**. The user's own tabs **Waterfall** and **Sheet2** read P&L by Group by column letter and row order: never move its columns or reorder its groups.
 
 #### Column schemas (current)
 - **Sales**: `order_date | title | gross_sale | net_payout | shipping_cost | order_id | ebay_order_id | listing_id | group | source`
@@ -57,12 +57,13 @@ Sheet tabs: **Sales**, **Purchases**, **Ad Fees**, **P&L by Group**, **Monthly**
   - `gross_sales` = SUMIF(Sales!C gross_sale) per group − SUMIFS(Ad Fees!K gross_refund) per group. **For sales-tax reporting only (tax is owed on GROSS sales, confirmed by user 2026-11-07); profit and margin never read it.** Manual sales: gross = net (entered amount).
   - `net_payout` = SUMIF(Sales!D) per group − SUMIFS(Ad Fees!C, category "Order Refund") per group
   - `costs` = SUMIF(Purchases!D) per group
-  - `ad_fees` = BYROW+LAMBDA SUMIFS(Ad Fees!C, group, "Ad Fee") per group
+  - `ad_fees` = BYROW+LAMBDA SUMIFS(Ad Fees!C, group, "Ad Fee") per group, CREDIT rows subtracted (fixed 2027-01-01; they were being added as cost)
   - `shipping_cost` = BYROW+LAMBDA SUMIFS(Ad Fees!C, group, "Shipping") per group — includes both eBay SHIPPING_LABEL and manual SHIPPING_MANUAL rows
   - `adjustments` = BYROW+LAMBDA (SUMIFS category="Adjustment" AND booking_entry="CREDIT") − (SUMIFS ... "DEBIT") per group — signed: positive = net credit/refund received, negative = net refund paid out. `Order Refund` rows are deliberately NOT here (already subtracted from net_payout).
   - `profit` = ARRAYFORMULA(net_payout − costs − ad_fees − shipping_cost + adjustments)
   - `margin` = ARRAYFORMULA(profit / costs) per group; blank when costs = 0
-- **Monthly**: Formula-driven tab (Jan–Dec 2026). Columns: `Month | eBay | Dealernet | Tradepost | WhatNot | Card Show | Other | Total`. Rows hardcoded Jan–Dec 2026; each cell is a SUMPRODUCT formula referencing Sales!A:C:J. **Since 2026-11-07 the eBay and Total columns also subtract Ad Fees `gross_refund` (col K) by the month the refund was issued** (Other is unchanged: it is Total minus the named channels). eBay column sums source="eBay" and source="eBay (Manual)" together. Other = Total − named columns. **Does not need a sync to stay current** — formulas live-update as Sales tab changes. Added 2026-09-15.
+- **P&L <year>**: same columns and formulas as P&L by Group, limited to transactions dated in that year (`write_pl_tab(year=...)`). By transaction date only: unsold stock is NOT carried between years, so 2026 shows its full cost and 2027 shows its sales with no cost. How to carry it over is the user's open decision.
+- **Monthly**: Formula-driven tab (Jan 2026 through December of the current year, no row limit, since 2027-01-01). Columns: `Month | eBay | Dealernet | Tradepost | WhatNot | Card Show | Other | Total`. Each cell is a SUMPRODUCT formula referencing Sales!A:C:J. **Since 2026-11-07 the eBay and Total columns also subtract Ad Fees `gross_refund` (col K) by the month the refund was issued** (Other is unchanged: it is Total minus the named channels). eBay column sums source="eBay" and source="eBay (Manual)" together. Other = Total − named columns. **Does not need a sync to stay current** — formulas live-update as Sales tab changes. Added 2026-09-15.
 - **New Entries**: `date | description | type | amount | vendor | payment_method | group | status | record_id`
   - `record_id` (col 9) — stamped on insert: `MANUAL-{hex}` for sales, numeric `import_queue.id` for purchases, `SHIP-{hex}` for shipping
   - Deletion: set `status` to anything containing "mark" + "delet" (e.g. "Marked for Deletion") → hard DELETE from DB, stamp "Deleted {date}"
@@ -77,6 +78,7 @@ Sheet tabs: **Sales**, **Purchases**, **Ad Fees**, **P&L by Group**, **Monthly**
   - eBay-sourced purchases are fetched by `traffic_analytics/fetch_ebay_purchases.py` (`ebay-purchases.yml`, separate from `analytics-ingest.yml`) — runs **daily** at 10:00 UTC (3am PT), 14-day lookback window, deduped via `ON CONFLICT DO NOTHING` on `(ebay_item_id, transaction_id)`. Uses **GetOrders** API with `OrderRole=Buyer` (switched from `GetMyeBayBuying` 2026-09-10 — WonList silently dropped multi-item bundle orders; GetOrders captures every transaction individually). Per-item pricing: `TransactionPrice` (per-unit price) × `QuantityPurchased` + `ActualShippingCost` = `total_cost`. **`TransactionPrice` is per-unit, not total** — for qty > 1 orders, total_cost must be `TransactionPrice × qty + shipping` (bug fixed 2026-09-15; 3 historical multi-qty records corrected in DB).
 - New Entries amounts can include `$` sign — stripped automatically on sync
 - New Entries processing uses savepoints — one bad row won't abort the whole batch
+- New Entries rows with a blank/non-numeric amount, an unreadable date, or a date 31+ days ahead are stamped `✗ Invalid amount` / `✗ Invalid date`; a failed DB insert is stamped `✗ Not saved`. These rows are re-checked every sync, so the user just fixes the cell (2027-01-01)
 - Credentials: `pl/credentials/service_account.json` (gitignored)
 - Service account: `ebay-tools-sheets@pcc-accounting.iam.gserviceaccount.com`
 
@@ -576,7 +578,7 @@ gh workflow run pl-ingest.yml --repo Pacificcards/ebay-tools
 1. **Listing-level hierarchy refactor** — Group > Listing > Order; new `listing_groups` table; design complete, not yet built (see full spec in P&L section above)
 2. **Adjustments feature** — **LIVE as of 2026-09-09.** Ad Fees tab now has 10 cols (added `booking_entry` col J); P&L by Group now has 7 cols (added `adjustments`); `adjustment` type in New Entries live (inserts as ADJUSTMENT_MANUAL DEBIT, `ADJ-{hex16}`). eBay-sourced REFUND/CREDIT rows import automatically via `fetch_finances` with correct booking_entry.
 3. **Delete workflow** — fully operational. Known gap: `_backfill_record_ids` doesn't handle `shipping` or `adjustment` types — those rows won't get a record_id stamped and can't be deleted via the delete workflow. Fix tracked in next.md.
-4. **Code review findings (2026-09-09, not yet fixed)** — see next.md for prioritized fix list. Critical: (a) `_backfill_record_ids` routes shipping/adjustment entries to import_queue (wrong table — they live in order_fees); (b) manual adjustments always DEBIT even for credits; (c) blank `id` cell in Purchases tab crashes `save_purchase_groups` with unhandled ValueError; (d) blank New Entries amount silently lost (IntegrityError swallowed).
+4. **Code review findings (2026-09-09, not yet fixed)** — see next.md for prioritized fix list. Critical: (a) `_backfill_record_ids` routes shipping/adjustment entries to import_queue (wrong table — they live in order_fees); (b) manual adjustments always DEBIT even for credits; (c) blank `id` cell in Purchases tab crashes `save_purchase_groups` with unhandled ValueError; (d) blank New Entries amount silently lost (fixed 2027-01-01).
 5. **Cancellation revenue-overstatement fix — LIVE as of 2026-10-20; MECHANISM REPLACED 2026-11-07 (refunds now live on Ad Fees and come off gross_sales/net_payout in P&L by Group and Monthly — see Session Log 2026-11-07; the Sales-row netting described here no longer exists)** (took three iterations; see Session Log). Refunds net into each Sales row's `net_payout` and `gross_sale`; profit unchanged by construction (refunds moved from the Adjustments column to the Sales row). Verified against live data via the read-only GitHub Actions round-trip (all 29 refunded orders reconcile). Still worth a user spot-check of the Monthly tab. Known small edge: refunds on orders whose SALE CREDIT isn't in the DB yet aren't netted into `gross_sale`.
 
 ### Traffic Analytics

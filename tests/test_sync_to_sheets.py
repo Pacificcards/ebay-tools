@@ -400,6 +400,89 @@ class TestMonthlyTab(unittest.TestCase):
         self.assertNotIn("Ad Fees", jan[6])         # Other = Total - named columns
 
 
+class TestYearSplit(unittest.TestCase):
+
+    def _formulas(self, year):
+        doc = MagicMock()
+        sts.write_pl_tab(doc, 10, 7, 20, year=year)
+        return doc.worksheet.call_args[0][0], doc.worksheet.return_value.update.call_args[0][0][1]
+
+    def test_year_tab_limits_every_total_to_its_year(self):
+        title, row = self._formulas(2027)
+        self.assertEqual(title, "P&L 2027")
+        for formula in row[:7]:
+            self.assertIn("DATE(2027,1,1)", formula)
+            self.assertIn("DATE(2028,1,1)", formula)
+
+    def test_all_dates_tab_has_no_date_limit(self):
+        title, row = self._formulas(None)
+        self.assertEqual(title, "P&L by Group")
+        self.assertNotIn("DATE(", "".join(row))
+
+    def test_ad_fee_credits_reduce_ad_cost(self):
+        _, row = self._formulas(None)
+        cost, credit = row[4].split(")-SUMIFS(")
+        self.assertIn('"<>CREDIT"', cost)
+        self.assertIn('"CREDIT"', credit)
+
+    def test_monthly_appends_new_year_and_has_no_row_limit(self):
+        doc = MagicMock()
+        with patch.object(sts, "_report_years", return_value=range(2026, 2028)):
+            sts.write_monthly_tab(doc)
+        rows = doc.worksheet.return_value.update.call_args[0][0]
+        self.assertEqual([rows[1][0], rows[12][0], rows[13][0], rows[24][0]],
+                         ["Jan 2026", "Dec 2026", "Jan 2027", "Dec 2027"])
+        self.assertEqual(len(rows), 25)
+        self.assertNotIn("5000", str(rows))
+
+
+class TestNewEntriesValidation(unittest.TestCase):
+
+    def _run(self, *rows, inserted={0: "42"}):
+        ws = MagicMock()
+        ws.get_all_values.return_value = [sts.NEW_ENTRIES_HEADERS, *rows]
+        doc = MagicMock()
+        doc.worksheet.return_value = ws
+        with patch.object(sts, "_insert_manual_entries", return_value=inserted) as insert:
+            count = sts.process_new_entries(doc)
+        stamps = ws.batch_update.call_args[0][0] if ws.batch_update.called else []
+        return count, insert, stamps
+
+    @staticmethod
+    def _row(day="2026-06-20", amount="5.00", status=""):
+        return [day, "Box", "purchase", amount, "", "", "", status, ""]
+
+    def test_bad_rows_are_stamped_and_not_inserted(self):
+        far_ahead = (sts.date.today() + sts.timedelta(days=60)).isoformat()
+        for row, expected in (
+            (self._row(amount=""), "✗ Invalid amount"),
+            (self._row(amount="abc"), "✗ Invalid amount"),
+            (self._row(amount="nan"), "✗ Invalid amount"),
+            (self._row(day="June 5"), "✗ Invalid date"),
+            (self._row(day=far_ahead), "✗ Invalid date"),
+        ):
+            with self.subTest(row=row):
+                count, insert, stamps = self._run(row)
+                self.assertEqual(count, 0)
+                insert.assert_not_called()
+                self.assertEqual(stamps[0]["range"], "H2")
+                self.assertTrue(stamps[0]["values"][0][0].startswith(expected))
+
+    def test_fixed_row_syncs_on_next_run(self):
+        count, insert, stamps = self._run(self._row(status="✗ Invalid amount: ''"))
+        self.assertEqual(count, 1)
+        insert.assert_called_once()
+        self.assertTrue(stamps[0]["values"][0][0].startswith("✓ Synced"))
+
+    def test_unchanged_error_is_not_rewritten(self):
+        self.assertEqual(self._run(self._row(amount="", status="✗ Invalid amount: ''"))[2], [])
+
+    def test_failed_insert_is_stamped(self):
+        count, _, stamps = self._run(self._row(), inserted={})
+        self.assertEqual(count, 0)
+        self.assertTrue(stamps[0]["values"][0][0].startswith("✗ Not saved"))
+
+
 # ── New Entries: record_id and deletion ──────────────────────────────────────
 
 class TestNewEntriesRecordId(unittest.TestCase):

@@ -69,10 +69,6 @@
 
 3. **`save_purchase_groups` crashes on blank `id` cell** — `int(k)` is called on every key in the groups dict with no guard. A blank `id` cell in the Purchases tab (e.g. a user-added empty row) produces key `''` → `int('')` raises `ValueError` → uncaught → all purchase group assignments for that sync run are lost silently. Fix: filter out non-numeric keys before the `execute_values` call.
 
-4. **Blank New Entries amount silently loses the entry** — `raw_amount = row[3].strip().replace("$", "").replace(",", "") or None` resolves `None` for a blank amount. For purchase/shipping/adjustment types this is passed directly to a NOT NULL DB column → `IntegrityError` inside the per-row savepoint → rolled back silently → no error stamped on the sheet row → entry re-attempted on every sync forever. Fix: detect blank amount before inserting and stamp an error status on the row.
-
-5. **Date parse failure in New Entries doesn't stamp an error status** — when `_normalize_date` raises `ValueError`, a message is printed to stdout and the loop continues; the sheet row keeps a blank status and is re-attempted on every subsequent sync with no user-visible feedback. Fix: stamp `✗ Invalid date: '...'` on the row, same pattern as invalid type.
-
 6. **`ws.update()` in `_ensure_new_entries_tab` missing `'A1'` range_name (line 352)** — every other `ws.update()` in the file passes explicit `'A1'`; this one omits it. Per gspread 6.x constraint, range_name is required to avoid ambiguity. Low risk in practice (newly-created tab), but inconsistent.
 
 7. **Deletion loop calls `ws.update_cell()` per row** — each "Marked for Deletion" row triggers a separate Sheets API HTTP call instead of being batched into the `ws.batch_update()` at the end of `process_new_entries`. Fix: accumulate deletion stamps alongside the other status updates and send in one batch call.
@@ -91,7 +87,8 @@
 
 11. **Guard against group corruption in `save_sale_groups`** — add a check to reject group values that match `SPLIT_PART(order_id, '_', 1)` before writing to DB. Prevents the June 22–24 class of bug from recurring. (suggested)
 
-12. **Monthly tab: extend to future years** — currently hardcoded Jan–Dec 2026. When 2027 rolls around, update `write_monthly_tab` to add a new set of 12 rows (or make the year range dynamic). (suggested)
+12. **Carry unsold stock between years on the P&L <year> tabs** — the tabs go by transaction date only, so 2027 shows sales of 2026 stock with no cost. Needs the user's decision on where year-end inventory per group comes from. (suggested)
+13. **Sheet2's "P&L" column reads the wrong column** — it looks up P&L by Group column G (now adjustments); profit is column H since 2026-11-07. User's own tab, so ask first. (suggested)
 
 ---
 

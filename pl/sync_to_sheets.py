@@ -8,6 +8,7 @@ Tabs:
   - Purchases    : all import_queue items (non-ignored), editable 'group' column
   - Ad Fees      : all non-SALE transactions by date
   - P&L by Group : formula-driven summary: net_payout | costs | ad_fees | shipping_cost | adjustments | profit per group
+  - P&L <year>   : the same summary limited to transactions dated in that year
 
 Group assignments are persisted to Supabase on each sync so the Sheet is fully regenerable.
 
@@ -20,10 +21,12 @@ Required env vars (in .env or environment):
   GOOGLE_CREDS_PATH — Path to service account JSON (default: pl/credentials/service_account.json)
 """
 
+import calendar
 import os
 import sys
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 
 import gspread
 from google.oauth2.service_account import Credentials
@@ -542,6 +545,26 @@ def _backfill_record_ids(ws: gspread.Worksheet, all_rows: list[list]) -> None:
         print(f"  [new_entries] backfilled record_id for {len(updates)} rows")
 
 
+# Statuses for rows the user can fix in place: re-checked every sync, unlike any other status.
+_FIXABLE_ERRORS = ("✗ Invalid date", "✗ Invalid amount", "✗ Not saved")
+_MAX_DAYS_AHEAD = 31  # catches a typed "12/31" that Sheets completes with the new year
+
+
+def _entry_error(raw_date: str, raw_amount: str | None) -> str | None:
+    """The status to show for an unusable date or amount, or None if both are fine."""
+    try:
+        entry_date = date.fromisoformat(_normalize_date(raw_date))
+    except ValueError:
+        return f"✗ Invalid date: '{raw_date}'"
+    if entry_date > date.today() + timedelta(days=_MAX_DAYS_AHEAD):
+        return f"✗ Invalid date: '{raw_date}' is in the future"
+    try:
+        valid = Decimal(raw_amount or "").is_finite()
+    except InvalidOperation:
+        valid = False
+    return None if valid else f"✗ Invalid amount: '{raw_amount or ''}'"
+
+
 def process_new_entries(doc: gspread.Spreadsheet) -> int:
     """
     Read the New Entries tab and:
@@ -571,6 +594,7 @@ def process_new_entries(doc: gspread.Spreadsheet) -> int:
     shipping_row_numbers: list[int] = []
     adjustment_entries: list[dict] = []
     adjustment_row_numbers: list[int] = []
+    updates: list[dict] = []
 
     for i, row in enumerate(all_rows[1:], start=2):
         row = list(row) + [""] * (len(NEW_ENTRIES_HEADERS) - len(row))
@@ -587,7 +611,7 @@ def process_new_entries(doc: gspread.Spreadsheet) -> int:
             ws.update_cell(i, _STATUS_COL, f"Deleted {today_str}" if success else f"✗ {msg}")
             continue
 
-        if status:
+        if status and not status.startswith(_FIXABLE_ERRORS):
             continue  # already processed
 
         raw_date    = row[0].strip()
@@ -595,11 +619,14 @@ def process_new_entries(doc: gspread.Spreadsheet) -> int:
         if not raw_date or not description:
             continue
 
-        try:
-            date_val = _normalize_date(raw_date)
-        except ValueError as e:
-            print(f"  [new_entries] skipping '{description}': {e}")
+        raw_amount = row[3].strip().replace("$", "").replace(",", "") or None
+        error = _entry_error(raw_date, raw_amount)
+        if error:
+            print(f"  [new_entries] row {i} skipped: unusable date or amount")
+            if status != error:
+                updates.append({"range": f"H{i}", "values": [[error]]})
             continue
+        date_val = _normalize_date(raw_date)
 
         entry_type = row[2].strip().lower()
         if entry_type not in ("sale", "purchase", "shipping", "adjustment", ""):
@@ -609,7 +636,6 @@ def process_new_entries(doc: gspread.Spreadsheet) -> int:
         if not entry_type:
             entry_type = "purchase"
 
-        raw_amount = row[3].strip().replace("$", "").replace(",", "") or None
         entry = {
             "purchase_date":  date_val,
             "description":    description,
@@ -631,35 +657,22 @@ def process_new_entries(doc: gspread.Spreadsheet) -> int:
             purchase_entries.append(entry)
             purchase_row_numbers.append(i)
 
-    if not purchase_entries and not sale_entries and not shipping_entries and not adjustment_entries:
-        return 0
-
     synced_count = 0
-    updates: list[dict] = []
-
-    if purchase_entries:
-        for idx, record_id in _insert_manual_entries(purchase_entries).items():
-            row_num = purchase_row_numbers[idx]
-            updates.append({"range": f"H{row_num}:I{row_num}", "values": [[f"✓ Synced {today_str}", record_id]]})
-            synced_count += 1
-
-    if sale_entries:
-        for idx, record_id in _insert_manual_sales(sale_entries).items():
-            row_num = sale_row_numbers[idx]
-            updates.append({"range": f"H{row_num}:I{row_num}", "values": [[f"✓ Synced {today_str}", record_id]]})
-            synced_count += 1
-
-    if shipping_entries:
-        for idx, record_id in _insert_manual_shipping(shipping_entries).items():
-            row_num = shipping_row_numbers[idx]
-            updates.append({"range": f"H{row_num}:I{row_num}", "values": [[f"✓ Synced {today_str}", record_id]]})
-            synced_count += 1
-
-    if adjustment_entries:
-        for idx, record_id in _insert_manual_adjustment(adjustment_entries).items():
-            row_num = adjustment_row_numbers[idx]
-            updates.append({"range": f"H{row_num}:I{row_num}", "values": [[f"✓ Synced {today_str}", record_id]]})
-            synced_count += 1
+    for entries, row_numbers, insert in (
+        (purchase_entries, purchase_row_numbers, _insert_manual_entries),
+        (sale_entries, sale_row_numbers, _insert_manual_sales),
+        (shipping_entries, shipping_row_numbers, _insert_manual_shipping),
+        (adjustment_entries, adjustment_row_numbers, _insert_manual_adjustment),
+    ):
+        if not entries:
+            continue
+        inserted = insert(entries)
+        for idx, row_num in enumerate(row_numbers):
+            if idx in inserted:
+                updates.append({"range": f"H{row_num}:I{row_num}", "values": [[f"✓ Synced {today_str}", inserted[idx]]]})
+                synced_count += 1
+            else:
+                updates.append({"range": f"H{row_num}", "values": [["✗ Not saved, will retry"]]})
 
     if updates:
         ws.batch_update(updates)
@@ -1028,8 +1041,20 @@ def write_ad_fees_tab(doc: gspread.Spreadsheet, rows: list[list]) -> None:
     _reset_header_format(ws)
 
 
-def write_pl_tab(doc: gspread.Spreadsheet, sales_row_count: int, purchases_row_count: int, ad_fees_row_count: int) -> None:
-    ws = _get_or_create_tab(doc, "P&L by Group", index=3)
+FIRST_YEAR = 2026
+
+
+def _report_years() -> range:
+    return range(FIRST_YEAR, date.today().year + 1)
+
+
+def write_pl_tab(doc: gspread.Spreadsheet, sales_row_count: int, purchases_row_count: int, ad_fees_row_count: int,
+                 year: int | None = None) -> None:
+    """Write P&L by Group (all dates), or with `year` a "P&L <year>" tab counting only that year's transactions."""
+    if year is None:
+        ws = _get_or_create_tab(doc, "P&L by Group", index=3)
+    else:
+        ws = _get_or_create_tab(doc, f"P&L {year}", index=len(doc.worksheets()))
 
     sales_end     = max(sales_row_count + 1, 2)
     purchases_end = max(purchases_row_count + 1, 2)
@@ -1049,15 +1074,36 @@ def write_pl_tab(doc: gspread.Spreadsheet, sales_row_count: int, purchases_row_c
     # gross_sales is for sales-tax reporting only: profit and margin never read it.
     # Refunds ('Order Refund' rows): amount lowers net_payout, gross_refund lowers gross_sales.
     headers = [["group", "gross_sales", "net_payout", "costs", "ad_fees", "shipping_cost", "adjustments", "profit", "margin"]]
+
+    def in_year(dates: str) -> str:
+        """Extra SUMIFS criteria limiting `dates` to the tab's year; empty for the all-dates tab."""
+        return "" if year is None else f',{dates},">="&DATE({year},1,1),{dates},"<"&DATE({year + 1},1,1)'
+
+    sy = in_year(f"Sales!A2:A{sales_end}")
+    py = in_year(f"Purchases!A2:A{purchases_end}")
+    ay = in_year(f"'Ad Fees'!A2:A{ad_fees_end}")
+
+    def per_group(expr: str) -> str:
+        return f'=IFERROR(BYROW(A2:A,LAMBDA(g,IF(g="","",{expr}))),"")'
+
+    groups = f"{{{sg};{pg};{ag}}}"
+    if year is None:
+        group_list = f'=IFERROR(UNIQUE(FILTER({groups},{groups}<>"")),"")'
+    else:
+        dates = f"{{Sales!A2:A{sales_end};Purchases!A2:A{purchases_end};'Ad Fees'!A2:A{ad_fees_end}}}"
+        group_list = (f'=IFERROR(UNIQUE(FILTER({groups},{groups}<>"",'
+                      f'{dates}>=DATE({year},1,1),{dates}<DATE({year + 1},1,1))),"")')
+
     data = [
         [
-            f'=IFERROR(UNIQUE(FILTER({{{sg};{pg};{ag}}},{{{sg};{pg};{ag}}}<>"")),"")',
-            f'=IFERROR(BYROW(A2:A,LAMBDA(g,IF(g="","",SUMIF({sg},g,{sgs})-SUMIFS({agr},{ag},g)))),"")',
-            f'=IFERROR(BYROW(A2:A,LAMBDA(g,IF(g="","",SUMIF({sg},g,{sd})-SUMIFS({ac},{ag},g,{ai},"Order Refund")))),"")',
-            f'=IFERROR(ARRAYFORMULA(SUMIF({pg},A2:A,{pc})),"")',
-            f'=IFERROR(BYROW(A2:A,LAMBDA(g,IF(g="","",SUMIFS({ac},{ag},g,{ai},"Ad Fee")))),"")' ,
-            f'=IFERROR(BYROW(A2:A,LAMBDA(g,IF(g="","",SUMIFS({ac},{ag},g,{ai},"Shipping")))),"")' ,
-            f'=IFERROR(BYROW(A2:A,LAMBDA(g,IF(g="","",SUMIFS({ac},{ag},g,{ai},"Adjustment",{ab},"CREDIT")-SUMIFS({ac},{ag},g,{ai},"Adjustment",{ab},"DEBIT")))),"")' ,
+            group_list,
+            per_group(f'SUMIFS({sgs},{sg},g{sy})-SUMIFS({agr},{ag},g{ay})'),
+            per_group(f'SUMIFS({sd},{sg},g{sy})-SUMIFS({ac},{ag},g,{ai},"Order Refund"{ay})'),
+            per_group(f'SUMIFS({pc},{pg},g{py})'),
+            # Ad fee CREDIT rows are money back from eBay, so they come off the cost.
+            per_group(f'SUMIFS({ac},{ag},g,{ai},"Ad Fee",{ab},"<>CREDIT"{ay})-SUMIFS({ac},{ag},g,{ai},"Ad Fee",{ab},"CREDIT"{ay})'),
+            per_group(f'SUMIFS({ac},{ag},g,{ai},"Shipping"{ay})'),
+            per_group(f'SUMIFS({ac},{ag},g,{ai},"Adjustment",{ab},"CREDIT"{ay})-SUMIFS({ac},{ag},g,{ai},"Adjustment",{ab},"DEBIT"{ay})'),
             '=IFERROR(ARRAYFORMULA(IF(A2:A="","",C2:C-D2:D-E2:E-F2:F+G2:G)),"")',
             '=IFERROR(ARRAYFORMULA(IF(D2:D=0,"",H2:H/D2:D)),"")',
         ]
@@ -1075,20 +1121,17 @@ def write_pl_tab(doc: gspread.Spreadsheet, sales_row_count: int, purchases_row_c
 
 def write_monthly_tab(doc: gspread.Spreadsheet) -> None:
     MONTHS = [
-        ("Jan 2026", "2026-01"), ("Feb 2026", "2026-02"), ("Mar 2026", "2026-03"),
-        ("Apr 2026", "2026-04"), ("May 2026", "2026-05"), ("Jun 2026", "2026-06"),
-        ("Jul 2026", "2026-07"), ("Aug 2026", "2026-08"), ("Sep 2026", "2026-09"),
-        ("Oct 2026", "2026-10"), ("Nov 2026", "2026-11"), ("Dec 2026", "2026-12"),
+        (f"{calendar.month_abbr[m]} {y}", f"{y}-{m:02d}") for y in _report_years() for m in range(1, 13)
     ]
 
-    D = "Sales!$A$2:$A$5000"   # order_date column
-    G = "Sales!$C$2:$C$5000"   # gross_sale column
-    S = "Sales!$J$2:$J$5000"   # source column
+    D = "Sales!$A$2:$A"   # order_date column
+    G = "Sales!$C$2:$C"   # gross_sale column
+    S = "Sales!$J$2:$J"   # source column
     gross = f"IFERROR(VALUE({G}),0)"
     # Refunds (Ad Fees gross_refund, col K) come off the month the refund was issued. All
     # Order Refund rows are eBay orders, so they reduce the eBay column and the Total.
-    AD = "'Ad Fees'!$A$2:$A$5000"   # Ad Fees date column
-    AR = "'Ad Fees'!$K$2:$K$5000"   # Ad Fees gross_refund column
+    AD = "'Ad Fees'!$A$2:$A"   # Ad Fees date column
+    AR = "'Ad Fees'!$K$2:$K"   # Ad Fees gross_refund column
     refund = f"IFERROR(VALUE({AR}),0)"
 
     headers = [["Month", "eBay", "Dealernet", "Tradepost", "WhatNot", "Card Show", "Other", "Total"]]
@@ -1172,6 +1215,8 @@ def sync(doc_id: str, creds_path: str) -> None:
 
     print("Writing P&L by Group tab...")
     write_pl_tab(doc, len(sales), len(purchases), len(ad_fees))
+    for year in _report_years():
+        write_pl_tab(doc, len(sales), len(purchases), len(ad_fees), year=year)
 
     print("Writing Monthly tab...")
     write_monthly_tab(doc)
