@@ -1,5 +1,14 @@
 # Next Steps
 
+## Listener (rebuilt 2027-01-01, see CLAUDE.md §3)
+
+1. **Delete the Observed Listings tab and Last Hit column** — nothing uses them now; needs the user's OK because about 12,000 old finds go with them. (suggested)
+2. **Check alerts after a few days** — confirm nothing played, graded or auction gets through, and whether 120% sends too many above-market alerts. (suggested)
+3. **Check the first Monday price update, 2027-01-04** — prices should refresh with no warning in Discord. (suggested)
+4. **New Listing Watch** — the second alert type the user asked for: new listings matching search words, optionally from one seller. First idea: eBay's supply store for the envelope kit. (user)
+5. **Alert only on real discounts** — paused by the user; can be done now by lowering Max %. (user, on hold)
+6. **Catch price drops** — a listing that gets cheaper after 12 hours is never seen. (suggested)
+
 ## Listing optimization (see CLAUDE.md §12)
 
 1. **Check clicks on the changed listings around 2027-01-11** — Lorcana 287822349318, Pikachu 287812090390 and the 4 retitled slabs; old numbers to beat: Lorcana 19 views in 6 weeks, Pikachu 8 in 6 days. (suggested)

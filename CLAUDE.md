@@ -152,10 +152,12 @@ Final Whatnot EARNINGS (Dogtown Breaks seller account `dogtownbreakers`) flow in
 **Related:** Whatnot MCP connector added to Claude Code 2026-12-12 (local scope, `/Users/eastcoastlimited/ClaudeCode`). Report CSVs for 2026-11-14 → 2026-12-12 saved at `/Users/eastcoastlimited/ClaudeCode/Dogtown_Breaks/reports/` (contains buyer names — not in this repo).
 
 ### 3. Listener (`listener/`)
-Scans eBay every 15 minutes for underpriced cards on a watchlist. Fires Discord alerts on new finds.
+Scans eBay every 30 minutes for underpriced cards on a watchlist. Fires Discord alerts on new finds (`#pokemon-listings`).
+
+**Status (2027-01-01):** live; 9 active cards. Rebuilt that day: percent limits, TCGplayer prices, card checks, add by link, restock watch. 171 tests in `tests/`.
 
 - Triggered by cron-job.org → `workflow_dispatch` on `listener.yml`
-- Schedule: :03/:18/:33/:48, every hour, 6am–9pm Pacific (job ID: 7684877)
+- Schedule: :03/:33, about 6am–11pm Pacific by run history (job ID: 7684877)
 - Dedup via Supabase `listener_seen_items` table
 - Results logged to Google Sheet (Watchlist tab); finds go to Discord only (Observed Listings tab dropped 2027-01-01)
 
@@ -169,11 +171,14 @@ Scans eBay every 15 minutes for underpriced cards on a watchlist. Fires Discord 
 - Discord alert is an **embed with up to 4 listing photos** (added 2026-11-11): first embed holds title (links to listing), price line, listed/seller line, color matching the emoji tier, and photo 1; photos 2–4 are extra embeds sharing the same `url`, which Discord merges into one gallery. Photos load straight from eBay's CDN (`i.ebayimg.com`, upsized to `s-l1600`) — nothing is uploaded to Discord. Photo URLs come from the search response only (`image` + `additionalImages`, parsed into `image_urls` by `_parse_items`) — no extra eBay calls. Search returns a listing's full photo set (verified live 2026-11-11: up to 23 per listing; an item lookup on 12 listings with <4 photos never found more), so don't re-add a per-item top-up lookup. If Discord rejects the embed, `send_alert` resends the old plain-text message.
 - Listing time shown as time-only in PT (e.g. `Listed: 2:32 PM`)
 - Sellers with 0 feedback score or 0% positive rating are silently skipped — no sheet write, no alert
-- Stale alert: daily ~8am PST (16:03 UTC), consolidated Discord message for active rows with no new alert in 3+ days. **"Last alert" comes from Supabase** (`MAX(first_seen_at)` per `watchlist_description` in `listener_seen_items`, matched case/space-insensitively), not the sheet's `Last Hit` column (fixed 2026-11-11 — rows added via `#watchlist-add` had a blank Last Hit with no formula, so they were flagged stale every day). `Last Hit` (col J) is display-only;
+- Stale alert: daily ~8am PST (16:03 UTC), consolidated Discord message for active rows with no new alert in 3+ days. **"Last alert" comes from Supabase** (`MAX(first_seen_at)` per `watchlist_description` in `listener_seen_items`, matched case/space-insensitively), not the sheet's `Last Hit` column (fixed 2026-11-11 — rows added via `#watchlist-add` had a blank Last Hit with no formula, so they were flagged stale every day).
 - **Card checks before alerting** (2027-01-01, `listener/card_filter.py`; user wants raw, English, Near Mint only): each new listing is opened once. Must be Ungraded, `Card Condition` = "Near mint or better", Language English or blank, right card number (Pokémon rows; number read from Description), no played/graded/foreign/lot/proxy/pick title words. Price used for limits and % = item + cheapest shipping to the zip in the `SHIP_TO_ZIP` secret (eBay computes calculated shipping; keep the zip out of this public repo). Skipped listings are logged as `✗ Filtered` and stored with a NULL description so the stale alert ignores them.
 - **Add a card by link** (2027-01-01, `fill_new_cards` in `listener/tcg_prices.py`): a Watchlist row with a TCGplayer Link and no Description is filled in on the next listener run (Description = name + number, Market Price, Active Y, 120% / 60% unless set). Failures set Active to N and post to Discord. Pokémon singles only. Clearing a row's Description refills it from the link.
 - **Weekly market prices** (built 2027-01-01, `listener/tcg_prices.py`, `tcg-prices.yml`, Mondays): sets Market Price on active Pokémon rows to the TCGplayer Near Mint market price, found through `TCGplayer Link`. Uses the data behind TCGplayer's own pages (unofficial, no open API). Keep it weekly with 10 s between requests; if refused it stops and posts to Discord, no workarounds. User does not count asking prices as market price; sold-comps.com is not to be relied on.
 - **Restock watch** (built 2027-01-01, `listener/restock.py`): `Restock Watch` tab (Active | Listing Link | Title | Status; the last two auto-filled; user wants no extra columns), checked at the start of every listener run; sold out → in stock posts to the same Discord alerts channel. The tab is the only memory (no DB table). eBay keeps reporting ended listings as IN_STOCK, so `itemEndDate` is checked. A failure here never stops the card alerts. User chose 30-minute checks and this tab.
+- **Decisions (don't re-litigate, user 2027-01-01):** market price = TCGplayer Near Mint, never asking prices; Near Mint only, no LP; no auctions, even with a Buy It Now button; shipping counts toward the price; limits are percentages in the sheet; Discord is enough, no Observed Listings tab; no sold-price tracking for now.
+- **Tried and dropped:** sold-comps.com prices (user: can't rely on it); eBay's Marketplace Insights API (our app has no access); going price from the cheapest 10% of live listings (within 0–6% of sold prices on six cards, but user rejected asking prices). If sold prices are ever wanted: re-checking listings in `listener_seen_items` matched sold-comps on 96 of 96.
+- **Known limits:** played cards marked Near Mint with a clean title still pass; a price cut more than 12 hours after listing is never seen; long TCGplayer names can hide listings, so shorten the Description (Charmander 044: 16 → 22 matches).
 - Discord ingestion: post natural language in `#watchlist-add` → Claude Haiku parses → new Watchlist row + bot reply
 - EPID lookup: uses Hint URL → Browse API → Catalog API fallback → keyword search
 - `COL_EPID = 8`, `COL_EPID_STATUS = 9` (1-based, in `listener/sheets.py`)
@@ -537,7 +542,7 @@ gh workflow run pl-ingest.yml --repo Pacificcards/ebay-tools
 - `pl/credentials/` is gitignored — never commit
 
 ## GitHub Secrets (org: Pacificcards)
-`EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_REFRESH_TOKEN`, `SUPABASE_DB_URL`, `GOOGLE_SHEETS_CREDENTIALS`, `LISTENER_SHEET_ID`, `PL_SHEETS_DOC_ID`, `MARKET_MONITOR_SHEET_ID`, `DISCORD_WEBHOOK_URL`, `DISCORD_BOT_TOKEN`, `DISCORD_WATCHLIST_CHANNEL_ID`, `ANTHROPIC_API_KEY`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, `SOLD_COMPS_API_KEY`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REFRESH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `FEDEX_API_KEY`, `FEDEX_SECRET_KEY`, `VEEQO_API_KEY`, `PUBLIC_LISTINGS_SHEET_ID`, `WHATNOT_PAT` (Whatnot earnings step in analytics-ingest) (add to local `.env` too for local runs)
+`EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET`, `EBAY_REFRESH_TOKEN`, `SUPABASE_DB_URL`, `GOOGLE_SHEETS_CREDENTIALS`, `LISTENER_SHEET_ID`, `PL_SHEETS_DOC_ID`, `MARKET_MONITOR_SHEET_ID`, `DISCORD_WEBHOOK_URL`, `DISCORD_BOT_TOKEN`, `DISCORD_WATCHLIST_CHANNEL_ID`, `SHIP_TO_ZIP`, `ANTHROPIC_API_KEY`, `GMAIL_ADDRESS`, `GMAIL_APP_PASSWORD`, `SOLD_COMPS_API_KEY`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REFRESH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN`, `FEDEX_API_KEY`, `FEDEX_SECRET_KEY`, `VEEQO_API_KEY`, `PUBLIC_LISTINGS_SHEET_ID`, `WHATNOT_PAT` (Whatnot earnings step in analytics-ingest) (add to local `.env` too for local runs)
 
 ## Constraints
 - Do NOT fetch eBay developer docs from the web — user downloads PDFs and places in `/Users/eastcoastlimited/ClaudeCode/ebay_dev_docs/`
@@ -566,6 +571,8 @@ gh workflow run pl-ingest.yml --repo Pacificcards/ebay-tools
 ## Open TODOs
 
 ### Listener
+- `Observed Listings` tab (about 12,000 old rows) and the `Last Hit` column are unused; waiting for the user's OK to delete them.
+- First scheduled Monday price run is 2027-01-04; a manual run on GitHub worked 2027-01-01.
 - Raw cards only — watchlist assumes every card is raw/ungraded (2026-07-22, see Session Log). Graded-card watching not yet supported.
 - The 3 hardcoded category IDs in `_RAW_CARD_CATEGORY_IDS` were supplied by the user, not verified live against eBay's API from this environment — confirm the `Graded` aspect actually resolves correctly for all 3 on the first live run.
 - **Google Sheets 503 retry logic shipped 2026-08-26** (see Constraints and Session Log) — watch `listener.yml` run history over the next week to confirm the failure rate actually drops; if 503s are frequent enough to still exhaust 4 retries occasionally, consider raising `_MAX_RETRIES`/`_RETRY_BASE_DELAY` in `listener/sheets.py`.
