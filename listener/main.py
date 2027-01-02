@@ -7,6 +7,7 @@ from listener.epid_resolver import resolve_epid
 from listener.sheets import load_watchlist, update_epid_in_sheet, append_observed_listing
 from listener.discord import send_alert, send_stale_alert
 from listener.discord_ingest import run_ingest
+from listener.restock import run_restock_watch
 
 
 def _should_run_stale_check() -> bool:
@@ -59,6 +60,11 @@ def run():
 
     token = get_app_token(client_id, client_secret)
     conn = get_connection()
+
+    try:
+        run_restock_watch(sheet_id, token)
+    except Exception as e:  # separate feature: never stops the card alerts
+        print(f"Restock watch failed: {e}")
 
     watchlist = load_watchlist(sheet_id)
 

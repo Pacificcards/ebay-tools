@@ -103,3 +103,19 @@ def send_stale_alert(stale_items: list[str]) -> None:
         f"Review market price or adjust your trigger price for each."
     )
     requests.post(webhook_url, json={"content": message})
+
+
+def _restock_payload(title: str, url: str, listing: dict | None) -> dict:
+    """Webhook payload for a restock, or for a watched listing that ended (`listing` is None)."""
+    if listing:
+        embed = {"title": f"🔔 Back in stock: {title}"[:256], "description": f"{listing['qty']} available at ${listing['price']:.2f}", "color": _COLOR_GREEN}
+        if listing["image"]:
+            embed["image"] = {"url": listing["image"]}
+    else:
+        embed = {"title": f"Listing ended: {title}"[:256], "description": "The seller may relist it under a new link.", "color": _COLOR_RED}
+    return {"embeds": [{**embed, "url": url}]}
+
+
+def send_restock_alert(title: str, url: str, listing: dict | None) -> None:
+    """Raises if Discord refuses, so the caller tries again next run."""
+    requests.post(os.environ["DISCORD_WEBHOOK_URL"], json=_restock_payload(title, url, listing), timeout=15).raise_for_status()

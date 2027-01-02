@@ -37,6 +37,8 @@ WATCHLIST_TAB = "Watchlist"
 OBSERVED_TAB = "Observed Listings"
 PRICE_CHECK_TAB = "Price Check"
 CARD_DRAFT_TAB = "Card Draft"
+RESTOCK_TAB = "Restock Watch"
+# Restock Watch tab: Active | Listing Link | Title | Status. The user fills A–B; the listener fills C–D.
 
 # Card Draft tab columns (1-based). User fills A–B; workflow fills C–Q.
 # Card Name | Card Number | Clearing Price | Holding Price | Game | Language |
@@ -123,6 +125,23 @@ def append_watchlist_row(sheet_id: str, entry: dict) -> None:
         ],
         value_input_option="USER_ENTERED",
     )
+
+
+def load_restock_watch(sheet_id: str) -> list[dict]:
+    """Rows of the Restock Watch tab as dicts, with '_row_index' (1-based, header=1)."""
+    records = _retry(_worksheet(sheet_id, RESTOCK_TAB).get_all_records)
+    for i, row in enumerate(records):
+        row["_row_index"] = i + 2
+    return records
+
+
+def write_restock_rows(sheet_id: str, updates: list[tuple[int, str, str]]) -> None:
+    """Write (row index, title, status) for each checked row, in one call."""
+    if updates:
+        _retry(
+            _worksheet(sheet_id, RESTOCK_TAB).batch_update,
+            [{"range": f"C{i}:D{i}", "values": [[title, status]]} for i, title, status in updates],
+        )
 
 
 def read_price_check(sheet_id: str) -> list[dict]:

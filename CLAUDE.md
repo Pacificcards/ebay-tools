@@ -169,6 +169,7 @@ Scans eBay every 15 minutes for underpriced cards on a watchlist. Fires Discord 
 - Listing time shown as time-only in PT (e.g. `Listed: 2:32 PM`)
 - Sellers with 0 feedback score or 0% positive rating are silently skipped — no sheet write, no alert
 - Stale alert: daily ~8am PST (16:03 UTC), consolidated Discord message for active rows with no new alert in 3+ days. **"Last alert" comes from Supabase** (`MAX(first_seen_at)` per `watchlist_description` in `listener_seen_items`, matched case/space-insensitively), not the sheet's `Last Hit` column (fixed 2026-11-11 — rows added via `#watchlist-add` had a blank Last Hit with no formula, so they were flagged stale every day). `Last Hit` (col J) is display-only; `append_watchlist_row` now writes `=MAXIFS(...INDIRECT("B"&ROW()))` there for new rows.
+- **Restock watch** (built 2027-01-01, `listener/restock.py`): `Restock Watch` tab (Active | Listing Link | Title | Status; the last two auto-filled; user wants no extra columns), checked at the start of every listener run; sold out → in stock posts to the same Discord alerts channel. The tab is the only memory (no DB table). eBay keeps reporting ended listings as IN_STOCK, so `itemEndDate` is checked. A failure here never stops the card alerts. User chose 30-minute checks and this tab.
 - Discord ingestion: post natural language in `#watchlist-add` → Claude Haiku parses → new Watchlist row + bot reply
 - EPID lookup: uses Hint URL → Browse API → Catalog API fallback → keyword search
 - `COL_EPID = 8`, `COL_EPID_STATUS = 9` (1-based, in `listener/sheets.py`)

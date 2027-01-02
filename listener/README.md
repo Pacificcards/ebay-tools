@@ -41,6 +41,12 @@ Create a Google Sheet with two tabs:
 
 | Timestamp | Watchlist Description | Title | Price | % Below Target | Item ID | URL |
 
+**Tab: `Restock Watch`** — one row per listing to watch for a restock (`listener/restock.py`, same 30-minute runs)
+
+`Active (Y/N)` | `Listing Link` | `Title` | `Status`
+
+Fill in the first two; the listener fills Title and Status. The first check only records the status; after that, sold out or ended → in stock sends one Discord alert, and so does a listing ending. When changing a row's link, clear its Status.
+
 ---
 
 ## EPID resolution
