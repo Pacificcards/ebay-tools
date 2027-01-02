@@ -3,9 +3,8 @@
 ## Listing optimization (see CLAUDE.md §12)
 
 1. **Check clicks on the changed listings around 2027-01-11** — Lorcana 287822349318, Pikachu 287812090390 and the 4 retitled slabs; old numbers to beat: Lorcana 19 views in 6 weeks, Pikachu 8 in 6 days. (suggested)
-2. **Revisit Pikachu #5, #9, #10, #12 if they don't sell** — they now cost more than hpstore777 delivered; $2.49 would beat both sellers. (suggested)
-3. **Restock Pikachu** — 12 of 30 are out of stock, including #18. (suggested)
-4. **List the 4 Pokémon cards the user asked about, if in hand** — Glaceon 025/131 ball pattern, Hisuian Arcanine 071, Electrode 088 cosmos holo, Piplup 035 reverse holo: none active, ended in the last 90 days, or drafted (2026-12-29). (suggested)
+2. **Restock Pikachu** — 12 of 30 are out of stock, including #18. (suggested)
+3. **List the 4 Pokémon cards the user asked about, if in hand** — Glaceon 025/131 ball pattern, Hisuian Arcanine 071, Electrode 088 cosmos holo, Piplup 035 reverse holo: none active, ended in the last 90 days, or drafted (2026-12-29). (suggested)
 
 ## You Pick listings (six live, see CLAUDE.md §11)
 
@@ -13,14 +12,15 @@
 2. **Review Mars Attacks sales and pricing around 2027-01-11** — user set $1.59 / $1.99 "to see how sales go"; competitors are about $0.99-1.25 plus $0.78 shipping. (user)
 3. **Find out why Stadium Club isn't selling** — 0 sold 2026-12-30 to 2027-01-01 while naypriz (407387121265) sold about 40 at higher prices; check search visibility and ads before cutting prices. (suggested)
 4. **Restock Stadium Club stars** — 19 cards at 0, including LeBron (sold all 3), Flagg, Harper, Luka, Edwards, Cunningham. (suggested)
-5. **Commit `you-pick/` to git** — scripts and set data exist only locally; one disk problem loses the workflow. (suggested)
-6. **Confirm the 59 football parallels, inserts and autos stay open** — ending them would take them off sale completely, since You Pick only covers base and rookies. (suggested)
-7. **Recheck Mars Attacks base 34-50** — only #46 has stock, so a stack may have been missed in counting. (suggested)
-8. **Move the 4 baseball base singles into You Pick** — Wood 287795772174, Bazzana 287795771990, Basallo 287795772077, Griffin 287795772032; same treatment as football once baseball is counted. (suggested)
-9. **Restock check: JSN #266 and Omar Cooper Jr. #377** — both sold out in football; also look for Purdy #254, which other sellers sell at about $28. (suggested)
-10. **Remake the Stadium Club photos with the new logo** — the other listings already use it. (suggested)
-11. **Generalize the per-set scripts** — each set still has its own copy of the build and graphics scripts; worth it before the next set. (suggested)
-12. **Test the video counter on a real clip** — only proven on a synthetic video. (suggested)
+5. **Confirm the 59 football parallels, inserts and autos stay open** — ending them would take them off sale completely, since You Pick only covers base and rookies. (suggested)
+6. **Recheck Mars Attacks base 34-50** — only #46 has stock, so a stack may have been missed in counting. (suggested)
+7. **Move the 4 baseball base singles into You Pick** — Wood 287795772174, Bazzana 287795771990, Basallo 287795772077, Griffin 287795772032; same treatment as football once baseball is counted. (suggested)
+8. **Restock check: JSN #266 and Omar Cooper Jr. #377** — both sold out in football; also look for Purdy #254, which other sellers sell at about $28. (suggested)
+9. **Remake the Stadium Club photos with the new logo** — the other listings already use it. (suggested)
+10. **Generalize the per-set scripts** — each set still has its own copy of the build and graphics scripts; worth it before the next set. (suggested)
+11. **Test the video counter on a real clip** — only proven on a synthetic video. (suggested)
+12. **Decide whether `ebay-tools` should go private** — it is public, including these notes; check the traffic dashboard (GitHub Pages) and scheduled Actions minutes first. (suggested)
+13. **Back up `card-ship-station/` and `sealed-price-data/`** — neither is on GitHub anywhere; use private repos like `you-pick`. (suggested)
 
 ---
 

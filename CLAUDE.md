@@ -419,6 +419,8 @@ View-only Google Sheet ("anyone with the link → Viewer") listing selected acti
 ### 11. You Pick listings (`you-pick/`) — reusable workflow
 One multi-variation eBay listing per set where the buyer picks single cards from a menu ("You Pick" variation). Run locally by Claude through the Trading API; no GitHub Action. Started 2026-12-15. **The user wants this reused for future You Pick listings**: copy the per-set folder (`sc25/`) to a new one and repeat the steps.
 
+**Backup:** `you-pick/` is its own **private** git repo, `Pacificcards/you-pick` (since 2027-01-01), because this repo is **public**. Commit and push from inside `you-pick/` after any change there; never add that folder to `ebay-tools`. It must stay at `ebay-tools/you-pick/` (the scripts use this repo's `.env`, `listings-publisher/` and `listener/`).
+
 **Current status (2027-01-01):** six live listings, one Google Sheet (ID `1UDvxcyF8A4zcK3eGElZDVqmOQfxgUvP9q8RVUKWXU-4`), one tab per set:
 
 | Set (folder) | Listing | Sheet tab | Copies / sold |
@@ -455,7 +457,7 @@ Football is fully counted and priced; new cards are added in batches through the
 - **Stadium Club prices (2027-01-01), all already applied, do not rerun:** most cards $0.99; 13 raised 2026-12-30 off seller naypriz_collectibles (407387121265); the 10 cards with 3+ copies priced above $0.99 cut 10%; then set by the user: Brunson #109 $1.89, and #17 63 65 107 117 118 182 186 $1.75. We are at or below naypriz on all 200.
 - Pricing comps: don't price off one seller. The user caught Brunson at $3.14-3.49 (set from naypriz's $3.99) when 53 single listings had a middle price of $2.03 delivered. Check live single listings of the plain base card too. For Stadium Club, the user treats naypriz as the comparison that matters.
 - Mars Attacks: the checklist is 100 cards, and the 200 variants are regular + Red (not 200 different cards).
-- Pikachu (2026-12-28): prices match seller s.c-comics (336828019969) with a **$1.49** minimum; title is now `Pikachu 1-30 Pick Your Card 30th Celebration Pokemon TCG Holo Buy 2 Get 1 Free` (user's choice, an exception to the "You Pick / Set Complete" format).
+- Pikachu (2027-01-01, replaces the s.c-comics match): #4, 5, 9, 10, 12, 26 = **$2.49**, #18 = $4.99, all others **$1.99**; set against hpstore777 (820257679765, $0.78 shipping) and shinyrectangles (920046536404, free shipping); title is now `Pikachu 1-30 Pick Your Card 30th Celebration Pokemon TCG Holo Buy 2 Get 1 Free` (user's choice, an exception to the "You Pick / Set Complete" format).
 - Individually set football prices: Klubnik #376 $2.49 (2026-12-28), Josh Allen #29 $12.50 (2026-12-29; sold at $9.95 before). Burrow #57 $6.35 and Mahomes #144 $2.49 restocked with no price change (user).
 - All You Pick listings stay out of the "$5 and under" store category (49375940018).
 - Title format `You Pick / Set Complete <set> <card range> <deal>`; menu names `#301 Carson Beck - Arizona Cardinals RC`; photo headers use team abbreviations plus page, e.g. `AZ – BOS (1/6)`.
