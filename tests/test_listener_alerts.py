@@ -59,6 +59,15 @@ class TestImageUrls(unittest.TestCase):
         other = "https://example.com/pics/s-l225.jpg"
         self.assertEqual(ebay._image_urls({"image": {"imageUrl": other}}), [other])
 
+    def test_search_drops_auctions_with_a_buy_it_now_button(self):
+        def item(n, options):
+            return {"itemId": f"v1|{n}|0", "price": {"value": "520"}, "currentBidPrice": {"value": "400"}, "buyingOptions": options}
+        resp = MagicMock(status_code=200, json=lambda: {"itemSummaries": [
+            item(1, ["FIXED_PRICE", "AUCTION"]), item(2, ["FIXED_PRICE", "BEST_OFFER"]), item(3, ["FIXED_PRICE"])]})
+        with patch.object(ebay.requests, "get", return_value=resp):
+            found = ebay.search_listings_by_keyword("t", "card", 1, 999)
+        self.assertEqual([(i["item_id"], i["price"]) for i in found], [("2", 520.0), ("3", 520.0)])
+
     def test_parse_items_includes_image_urls(self):
         resp = {"itemSummaries": [{
             "itemId": "v1|123456789|0",

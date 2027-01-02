@@ -1,6 +1,9 @@
-"""Weekly: set each active card's Market Price to TCGplayer's Near Mint market price.
+"""TCGplayer lookups for the Watchlist, through its TCGplayer Link column.
 
-Reads the Watchlist's TCGplayer Link column. TCGplayer has no open API, so this uses the same
+- Weekly (`run`): set each active card's Market Price to TCGplayer's Near Mint market price.
+- Every listener run (`fill_new_cards`): a row with a link but no Description gets filled in.
+
+ TCGplayer has no open API, so this uses the same
 data its product pages load. If TCGplayer refuses a request, the run stops and says so on
 Discord: don't add retries or workarounds. A card that can't be read keeps its old price.
 """
@@ -11,7 +14,7 @@ import time
 import requests
 
 from listener.discord import send_price_problems
-from listener.sheets import load_watchlist, write_market_prices
+from listener.sheets import load_watchlist, write_market_prices, write_new_cards
 
 _HEADERS = {"User-Agent": "PriceCheck/1.0"}
 _DELAY = 10  # seconds between requests: the crawl delay in TCGplayer's robots.txt
@@ -28,9 +31,13 @@ def _json(resp):
     return resp.json()
 
 
-def near_mint_price(product_id: str) -> float:
-    details = _json(requests.get(
+def _details(product_id: str) -> dict:
+    return _json(requests.get(
         f"https://mp-search-api.tcgplayer.com/v2/product/{product_id}/details", headers=_HEADERS, timeout=20))
+
+
+def near_mint_price(product_id: str, details: dict | None = None) -> float:
+    details = details or _details(product_id)
     skus = [int(s["sku"]) for s in details.get("skus") or []
             if s["condition"] == "Near Mint" and s["language"] == "English"]
     if len(skus) != 1:  # e.g. Normal and Reverse Holofoil on one page: don't guess
@@ -54,6 +61,49 @@ def _active_pokemon(sheet_id: str) -> list[dict]:
 def _product_id(row: dict) -> str | None:
     m = re.search(r"tcgplayer\.com/product/(\d+)", str(row.get("TCGplayer Link", "")))
     return m.group(1) if m else None
+
+
+def card_description(details: dict) -> str:
+    """eBay search words for the card: "Umbreon (Master Ball Pattern)" + 059/131 -> "Umbreon Master Ball 059/131"."""
+    number = (details.get("customAttributes") or {}).get("number")
+    if details.get("productLineName") != "Pokemon" or not number:
+        raise ValueError("not an English Pokémon single")
+    name = details["productName"].replace(f" - {number}", "")
+    name = re.sub(r"\bpattern\b", "", re.sub(r"[()\[\]]", " ", name), flags=re.I)
+    return " ".join(f"{name} {number}".split())
+
+
+def _new_cards(sheet_id: str) -> list[dict]:
+    """Rows with a TCGplayer link and no Description, unless marked N."""
+    return [r for r in load_watchlist(sheet_id)
+            if str(r.get("TCGplayer Link", "")).strip() and not str(r.get("Description", "")).strip()
+            and str(r.get("Active (Y/N)", "")).strip().upper() != "N"]
+
+
+def fill_new_cards(sheet_id: str) -> None:
+    """Fill in rows that only have a link. One that can't be read is set to N, so it isn't retried
+    every run, and reported on Discord."""
+    filled, problems = {}, []
+    for row in _new_cards(sheet_id):
+        link = row["TCGplayer Link"]
+        if filled:
+            time.sleep(_DELAY)
+        try:
+            pid = _product_id(row)
+            if not pid:
+                raise ValueError("not a TCGplayer product link")
+            details = _details(pid)
+            filled[link] = (card_description(details), near_mint_price(pid, details))
+        except (Blocked, requests.RequestException, ValueError, KeyError) as e:
+            filled[link] = None
+            problems.append(f"{link}: {e if type(e) in (ValueError, Blocked) else 'lookup failed'}. Set to N; change it to Y to try again.")
+    if not filled:
+        return
+    # Re-read, as in run(): the rows may have moved during the lookups
+    write_new_cards(sheet_id, [(r, filled[r["TCGplayer Link"]]) for r in _new_cards(sheet_id) if r["TCGplayer Link"] in filled])
+    print(f"New cards from TCGplayer links: {filled}")
+    if problems:
+        send_price_problems(problems, "Could not add a card from its TCGplayer link")
 
 
 def run(sheet_id: str) -> None:

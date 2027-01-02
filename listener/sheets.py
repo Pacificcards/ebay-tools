@@ -111,6 +111,20 @@ def write_market_prices(sheet_id: str, updates: list[tuple[int, float]]) -> None
         )
 
 
+def write_new_cards(sheet_id: str, cards: list[tuple[dict, tuple[str, float] | None]]) -> None:
+    """Fill rows added as just a TCGplayer link: (row, (description, market price)), or None to set it to N."""
+    data = []
+    for row, card in cards:
+        i = row["_row_index"]
+        if card:
+            limits = [str(row.get("Max %") or "").strip() or "120%", str(row.get("Min %") or "").strip() or "60%"]
+            data.append({"range": f"A{i}:F{i}", "values": [["Y", card[0], "Pokemon", card[1], *limits]]})
+        else:
+            data.append({"range": f"A{i}", "values": [["N"]]})
+    if data:
+        _retry(_worksheet(sheet_id, WATCHLIST_TAB).batch_update, data, value_input_option="USER_ENTERED")
+
+
 def append_watchlist_row(sheet_id: str, entry: dict) -> None:
     """Append a new row to the Watchlist tab. Active defaults to Y."""
     ws = _worksheet(sheet_id, WATCHLIST_TAB)

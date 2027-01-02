@@ -80,7 +80,7 @@ class TestCardFilter(unittest.TestCase):
         listing = {"item_id": "1", "title": "t", "price": 40.0, "seller_feedback_score": 5, "seller_feedback_pct": "100"}
         env = {"EBAY_CLIENT_ID": "a", "EBAY_CLIENT_SECRET": "b", "GOOGLE_SHEET_ID": "s", "DISCORD_BOT_TOKEN": ""}
         with patch.dict(os.environ, env), patch.object(main, "get_app_token"), patch.object(main, "get_connection", return_value=conn), \
-             patch.object(main, "run_restock_watch"), patch.object(main, "load_watchlist", return_value=[row]), \
+             patch.object(main, "run_restock_watch"), patch.object(main, "fill_new_cards"), patch.object(main, "load_watchlist", return_value=[row]), \
              patch.object(main, "_should_run_stale_check", return_value=False), \
              patch.object(main, "search_listings_by_keyword", return_value=[listing]), \
              patch.object(main, "check_listing", side_effect=check), patch.object(main, "send_alert") as alert:

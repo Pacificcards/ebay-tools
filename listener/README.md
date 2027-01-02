@@ -36,7 +36,7 @@ Create a Google Sheet with two tabs:
 | EPID Status | *(auto-filled: resolved / needs_review / not_found)* |
 | Active (Y/N) | Y |
 | Market Price | Required. *(Pokémon: auto-filled weekly with the TCGplayer Near Mint market price)* |
-| TCGplayer Link | https://www.tcgplayer.com/product/567418 |
+| TCGplayer Link | https://www.tcgplayer.com/product/567418 (Pokémon: paste this alone into a new row and the next run fills in the rest, with 120% / 60% limits) |
 
 > **Tip:** Providing a Hint URL (any eBay listing for the card — active or sold) is the most reliable way to get the correct EPID. If you leave it blank, the tool searches the eBay catalog by description.
 

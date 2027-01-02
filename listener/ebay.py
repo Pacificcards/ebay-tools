@@ -151,6 +151,8 @@ def _search_raw_cards(token: str, extra_params: dict, min_price: float, max_pric
         if resp.status_code != 200:
             continue
         for item in _parse_items(resp.json()):
+            if item["buying_format"] == "AUCTION":  # the FIXED_PRICE filter lets in auctions with a Buy It Now button
+                continue
             if item["item_id"] not in seen:
                 seen.add(item["item_id"])
                 results.append(item)

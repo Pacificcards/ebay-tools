@@ -9,6 +9,7 @@ from listener.sheets import load_watchlist, update_epid_in_sheet
 from listener.discord import send_alert, send_stale_alert
 from listener.discord_ingest import run_ingest
 from listener.restock import run_restock_watch
+from listener.tcg_prices import fill_new_cards
 
 
 def _should_run_stale_check() -> bool:
@@ -79,6 +80,11 @@ def run():
         run_restock_watch(sheet_id, token)
     except Exception as e:  # separate feature: never stops the card alerts
         print(f"Restock watch failed: {e}")
+
+    try:
+        fill_new_cards(sheet_id)
+    except Exception as e:  # the cards already on the list still get checked
+        print(f"Adding cards from TCGplayer links failed: {e}")
 
     watchlist = load_watchlist(sheet_id)
 

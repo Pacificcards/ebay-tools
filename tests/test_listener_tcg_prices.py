@@ -71,5 +71,44 @@ class TestTcgPrices(unittest.TestCase):
         self.assertEqual(updates, [(5, 50.0)])
 
 
+    def test_description_from_tcgplayer_names(self, _):
+        for name, number, want in (
+            ("Pikachu - 173/165", "173/165", "Pikachu 173/165"), ("Charizard VSTAR - SWSH262", "SWSH262", "Charizard VSTAR SWSH262"),
+            ("Umbreon (Master Ball Pattern)", "059/131", "Umbreon Master Ball 059/131"),
+            ("Team Rocket's Moltres ex - 229/182 (Destined Rivals Stamp)", "229/182", "Team Rocket's Moltres ex Destined Rivals Stamp 229/182"),
+        ):
+            self.assertEqual(tp.card_description({"productLineName": "Pokemon", "productName": name, "customAttributes": {"number": number}}), want)
+        for bad in ({"productLineName": "Pokemon", "productName": "Box"}, {"productLineName": "Pokemon Japan", "productName": "Mew", "customAttributes": {"number": "1"}}):
+            with self.assertRaises(ValueError):
+                tp.card_description(bad)
+
+    def _fill(self, rows, details, price=50.0):
+        ws = MagicMock()
+        with patch.object(tp, "load_watchlist", return_value=rows), patch.object(tp, "_details", side_effect=details), \
+             patch.object(tp, "near_mint_price", return_value=price), patch.object(tp, "send_price_problems") as send, \
+             patch("listener.sheets._worksheet", return_value=ws):
+            tp.fill_new_cards("sheet")
+        return ws.batch_update.call_args[0][0] if ws.batch_update.called else None, send
+
+    def _link_row(self, i, pid, **kw):
+        return {**_row(i, pid, active="", category=""), "Description": "", **kw}
+
+    def test_link_only_row_is_filled(self, _):
+        d = {"productLineName": "Pokemon", "productName": "Mew ex - 205/165", "customAttributes": {"number": "205/165"}}
+        data, send = self._fill([_row(2, 9), self._link_row(3, 8), self._link_row(4, 7, **{"Max %": "90.0%"}),
+                                 self._link_row(5, 6, **{"Active (Y/N)": "N"})], [d, d])
+        self.assertEqual(data, [{"range": "A3:F3", "values": [["Y", "Mew ex 205/165", "Pokemon", 50.0, "120%", "60%"]]},
+                                {"range": "A4:F4", "values": [["Y", "Mew ex 205/165", "Pokemon", 50.0, "90.0%", "60%"]]}])
+        send.assert_not_called()
+
+    def test_unreadable_link_is_switched_off_and_reported(self, _):
+        data, send = self._fill([self._link_row(3, 8)], [tp.Blocked("refused")])
+        self.assertEqual(data, [{"range": "A3", "values": [["N"]]}])
+        send.assert_called_once()
+
+    def test_nothing_to_fill_writes_nothing(self, _):
+        self.assertIsNone(self._fill([_row(2, 9)], [])[0])
+
+
 if __name__ == "__main__":
     unittest.main()
