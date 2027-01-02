@@ -157,20 +157,20 @@ Scans eBay every 15 minutes for underpriced cards on a watchlist. Fires Discord 
 - Triggered by cron-job.org → `workflow_dispatch` on `listener.yml`
 - Schedule: :03/:18/:33/:48, every hour, 6am–9pm Pacific (job ID: 7684877)
 - Dedup via Supabase `listener_seen_items` table
-- Results logged to Google Sheet (Watchlist + Observed Listings tabs)
+- Results logged to Google Sheet (Watchlist tab); finds go to Discord only (Observed Listings tab dropped 2027-01-01)
 
 #### Watchlist tab columns (in order)
-`Active (Y/N)` | `Description` | `Category` | `Market Price` | `Max Price ($)` | `Min Price ($)` | `Hint URL(s)` | `EPID` | `EPID Status` | `Last Hit` (col J — MAXIFS formula reading Observed Listings tab)
+`Active (Y/N)` | `Description` | `Category` | `Market Price` | `Max %` | `Min %` | `Hint URL(s)` | `EPID` | `EPID Status` | `Last Hit` (col J, unused since 2027-01-01) | `TCGplayer Link` (col K)
 
 #### Key listener behavior
 - **Raw cards only** — search filters (both EPID and keyword paths, via `_search_raw_cards()` in `listener/ebay.py`): BIN only (`buyingOptions:{FIXED_PRICE}`), US location only (`itemLocationCountry:US`), listed in last 12h, plus eBay's native `Graded: No` item-aspect filter. The `Graded` aspect is scoped per category, so each search runs separately against 3 assumed trading-card categories (`_RAW_CARD_CATEGORY_IDS = ("183050", "183454", "261328")`) with `aspect_filter=categoryId:<id>,Graded:{No}`, then results are merged/deduped by item_id. No support yet for watching graded cards — see Open TODOs.
-- Alert trigger is based on **Max Price**, not Market Price
-- % calculation uses Market Price when set, falls back to Max Price
+- Alert range = **Min % to Max % of Market Price** (user's design, 2027-01-01; replaced fixed dollar limits). A row with no Market Price or Max % is skipped. Cards added through Discord need a market price and default to 120% / 60%.
 - Discord alert: 3-tier emoji 🟢 >5% below / 🟡 within ±5% / 🔴 >5% above market; only when Market Price is set
 - Discord alert is an **embed with up to 4 listing photos** (added 2026-11-11): first embed holds title (links to listing), price line, listed/seller line, color matching the emoji tier, and photo 1; photos 2–4 are extra embeds sharing the same `url`, which Discord merges into one gallery. Photos load straight from eBay's CDN (`i.ebayimg.com`, upsized to `s-l1600`) — nothing is uploaded to Discord. Photo URLs come from the search response only (`image` + `additionalImages`, parsed into `image_urls` by `_parse_items`) — no extra eBay calls. Search returns a listing's full photo set (verified live 2026-11-11: up to 23 per listing; an item lookup on 12 listings with <4 photos never found more), so don't re-add a per-item top-up lookup. If Discord rejects the embed, `send_alert` resends the old plain-text message.
 - Listing time shown as time-only in PT (e.g. `Listed: 2:32 PM`)
 - Sellers with 0 feedback score or 0% positive rating are silently skipped — no sheet write, no alert
-- Stale alert: daily ~8am PST (16:03 UTC), consolidated Discord message for active rows with no new alert in 3+ days. **"Last alert" comes from Supabase** (`MAX(first_seen_at)` per `watchlist_description` in `listener_seen_items`, matched case/space-insensitively), not the sheet's `Last Hit` column (fixed 2026-11-11 — rows added via `#watchlist-add` had a blank Last Hit with no formula, so they were flagged stale every day). `Last Hit` (col J) is display-only; `append_watchlist_row` now writes `=MAXIFS(...INDIRECT("B"&ROW()))` there for new rows.
+- Stale alert: daily ~8am PST (16:03 UTC), consolidated Discord message for active rows with no new alert in 3+ days. **"Last alert" comes from Supabase** (`MAX(first_seen_at)` per `watchlist_description` in `listener_seen_items`, matched case/space-insensitively), not the sheet's `Last Hit` column (fixed 2026-11-11 — rows added via `#watchlist-add` had a blank Last Hit with no formula, so they were flagged stale every day). `Last Hit` (col J) is display-only;
+- **Weekly market prices** (built 2027-01-01, `listener/tcg_prices.py`, `tcg-prices.yml`, Mondays): sets Market Price on active Pokémon rows to the TCGplayer Near Mint market price, found through `TCGplayer Link`. Uses the data behind TCGplayer's own pages (unofficial, no open API). Keep it weekly with 10 s between requests; if refused it stops and posts to Discord, no workarounds. User does not count asking prices as market price; sold-comps.com is not to be relied on.
 - **Restock watch** (built 2027-01-01, `listener/restock.py`): `Restock Watch` tab (Active | Listing Link | Title | Status; the last two auto-filled; user wants no extra columns), checked at the start of every listener run; sold out → in stock posts to the same Discord alerts channel. The tab is the only memory (no DB table). eBay keeps reporting ended listings as IN_STOCK, so `itemEndDate` is checked. A failure here never stops the card alerts. User chose 30-minute checks and this tab.
 - Discord ingestion: post natural language in `#watchlist-add` → Claude Haiku parses → new Watchlist row + bot reply
 - EPID lookup: uses Hint URL → Browse API → Catalog API fallback → keyword search
@@ -564,7 +564,6 @@ gh workflow run pl-ingest.yml --repo Pacificcards/ebay-tools
 ## Open TODOs
 
 ### Listener
-- **Observed Listings tab is missing recent finds** (found 2026-11-11, not yet investigated) — see Session Log 2026-11-11. Suspects: `append_row` table detection writing rows mid-sheet/overwriting (default insert option), or the seen-item DB insert being committed before the sheet write + Discord alert so a mid-way failure drops the find permanently.
 - Raw cards only — watchlist assumes every card is raw/ungraded (2026-07-22, see Session Log). Graded-card watching not yet supported.
 - The 3 hardcoded category IDs in `_RAW_CARD_CATEGORY_IDS` were supplied by the user, not verified live against eBay's API from this environment — confirm the `Graded` aspect actually resolves correctly for all 3 on the first live run.
 - **Google Sheets 503 retry logic shipped 2026-08-26** (see Constraints and Session Log) — watch `listener.yml` run history over the next week to confirm the failure rate actually drops; if 503s are frequent enough to still exhaust 4 retries occasionally, consider raising `_MAX_RETRIES`/`_RETRY_BASE_DELAY` in `listener/sheets.py`.

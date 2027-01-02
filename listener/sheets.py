@@ -34,7 +34,6 @@ SCOPES = [
     "https://www.googleapis.com/auth/drive",
 ]
 WATCHLIST_TAB = "Watchlist"
-OBSERVED_TAB = "Observed Listings"
 PRICE_CHECK_TAB = "Price Check"
 CARD_DRAFT_TAB = "Card Draft"
 RESTOCK_TAB = "Restock Watch"
@@ -68,7 +67,7 @@ _PC_COL_N = 4
 _PC_COL_CHECKED = 5
 
 # 1-based column positions in the Watchlist tab
-# A=Active, B=Description, C=Category, D=Market Price, E=Max Price, F=Min Price, G=Hint URL(s), H=EPID, I=EPID Status
+# A=Active, B=Description, C=Category, D=Market Price, E=Max %, F=Min %, G=Hint URL(s), H=EPID, I=EPID Status
 COL_EPID = 8
 COL_EPID_STATUS = 9
 
@@ -103,10 +102,19 @@ def update_epid_in_sheet(sheet_id: str, row_index: int, epid: str, status: str):
     _retry(ws.update_cell, row_index, COL_EPID_STATUS, status)
 
 
+def write_market_prices(sheet_id: str, updates: list[tuple[int, float]]) -> None:
+    """Write (row index, price) into the Market Price column, in one call."""
+    if updates:
+        _retry(
+            _worksheet(sheet_id, WATCHLIST_TAB).batch_update,
+            [{"range": f"D{i}", "values": [[price]]} for i, price in updates],
+        )
+
+
 def append_watchlist_row(sheet_id: str, entry: dict) -> None:
     """Append a new row to the Watchlist tab. Active defaults to Y."""
     ws = _worksheet(sheet_id, WATCHLIST_TAB)
-    # Column order: Active | Description | Category | Market Price | Max Price | Min Price | Hint URL | EPID | EPID Status | Last Hit
+    # Column order: Active | Description | Category | Market Price | Max % | Min % | Hint URL | EPID | EPID Status
     _retry(
         ws.append_row,
         [
@@ -114,14 +122,11 @@ def append_watchlist_row(sheet_id: str, entry: dict) -> None:
             entry.get("description", ""),
             entry.get("category", ""),
             entry.get("market_price", ""),
-            entry.get("max_price", ""),
-            entry.get("min_price", ""),
+            f"{entry['max_pct']}%",
+            f"{entry['min_pct']}%",
             "",  # Hint URL
             "",  # EPID
             "",  # EPID Status
-            # Last Hit (display only; the stale check reads Supabase). ROW() keeps it pointing at
-            # this row's Description wherever append_row lands it.
-            "=MAXIFS('Observed Listings'!A:A, 'Observed Listings'!B:B, INDIRECT(\"B\"&ROW()))",
         ],
         value_input_option="USER_ENTERED",
     )
@@ -213,21 +218,4 @@ def write_card_draft_row(sheet_id: str, row_idx: int, data: dict) -> None:
             now,
         ]],
         f"C{row_idx}:Q{row_idx}",
-    )
-
-
-def append_observed_listing(sheet_id: str, data: dict):
-    ws = _worksheet(sheet_id, OBSERVED_TAB)
-    _retry(
-        ws.append_row,
-        [
-            data["timestamp"],
-            data["description"],
-            data["title"],
-            data["price"],
-            f"{data['pct_below']}%",
-            data["item_id"],
-            data["url"],
-        ],
-        value_input_option="USER_ENTERED",
     )

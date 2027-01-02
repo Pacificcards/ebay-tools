@@ -105,6 +105,15 @@ def send_stale_alert(stale_items: list[str]) -> None:
     requests.post(webhook_url, json={"content": message})
 
 
+def send_price_problems(problems: list[str]) -> None:
+    lines = "\n".join(f"• {p}" for p in problems)
+    requests.post(
+        os.environ["DISCORD_WEBHOOK_URL"],
+        json={"content": f"**⚠️ Market Price not updated**\n{lines}"[:2000]},
+        timeout=15,
+    ).raise_for_status()
+
+
 def _restock_payload(title: str, url: str, listing: dict | None) -> dict:
     """Webhook payload for a restock, or for a watched listing that ended (`listing` is None)."""
     if listing:

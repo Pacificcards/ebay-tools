@@ -13,20 +13,25 @@ import requests
 
 DISCORD_API = "https://discord.com/api/v10"
 
+# Used when the message gives no limits: percent of market price
+DEFAULT_MAX_PCT = 120
+DEFAULT_MIN_PCT = 60
+
 PARSE_PROMPT = """\
 Extract watchlist fields from this message about a trading card.
 Return JSON only — no explanation, no markdown, no code fences.
 
-Required field:
+Required fields:
   description (str) — the card name/description
+  market_price (float) — current market value
 
 Optional fields (include only if clearly stated):
-  max_price (float) — maximum price to trigger an alert
-  min_price (float) — minimum price filter
-  market_price (float) — current market value
+  max_pct (float) — highest price to alert on, as a percentage of market price (e.g. 120)
+  min_pct (float) — lowest price to alert on, as a percentage of market price (e.g. 60)
   category (str) — e.g. Pokemon, Baseball, Basketball
 
-If max_price is missing or ambiguous, return {{"error": "max_price is required — please include a max price (e.g. 'max 500')"}}
+If a max or min is given in dollars, convert it to a percentage of market_price.
+If market_price is missing or ambiguous, return {{"error": "market price is required — please include it (e.g. 'market 500')"}}
 
 Message: {text}"""
 
@@ -124,7 +129,7 @@ def run_ingest(sheet_id: str, bot_token: str, channel_id: str, conn) -> None:
             entry = _parse_entry(text)
         except Exception as e:
             print(f"  [discord_ingest] parse error: {e}")
-            _reply(channel_id, message_id, bot_token, "❌ Sorry, I couldn't parse that. Try again with a description and a max price.")
+            _reply(channel_id, message_id, bot_token, "❌ Sorry, I couldn't parse that. Try again with a description and a market price.")
             _mark_processed(conn, message_id)
             continue
 
@@ -133,6 +138,7 @@ def run_ingest(sheet_id: str, bot_token: str, channel_id: str, conn) -> None:
             _mark_processed(conn, message_id)
             continue
 
+        entry = {"max_pct": DEFAULT_MAX_PCT, "min_pct": DEFAULT_MIN_PCT, **entry}
         try:
             append_watchlist_row(sheet_id, entry)
         except Exception as e:
@@ -141,13 +147,12 @@ def run_ingest(sheet_id: str, bot_token: str, channel_id: str, conn) -> None:
             _mark_processed(conn, message_id)
             continue
 
-        parts = [f"✅ Added **{entry['description']}**"]
-        if entry.get("max_price"):
-            parts.append(f"max ${entry['max_price']:,.0f}")
-        if entry.get("market_price"):
-            parts.append(f"market ${entry['market_price']:,.0f}")
-        if entry.get("min_price"):
-            parts.append(f"min ${entry['min_price']:,.0f}")
+        parts = [
+            f"✅ Added **{entry['description']}**",
+            f"market ${entry['market_price']:,.2f}",
+            f"max {entry['max_pct']:g}%",
+            f"min {entry['min_pct']:g}%",
+        ]
         _reply(channel_id, message_id, bot_token, " · ".join(parts))
 
         _mark_processed(conn, message_id)

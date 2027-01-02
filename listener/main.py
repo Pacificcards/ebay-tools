@@ -4,7 +4,7 @@ from datetime import datetime, timezone, timedelta
 from shared.db import get_connection
 from listener.ebay import get_app_token, search_listings_by_epid, search_listings_by_keyword
 from listener.epid_resolver import resolve_epid
-from listener.sheets import load_watchlist, update_epid_in_sheet, append_observed_listing
+from listener.sheets import load_watchlist, update_epid_in_sheet
 from listener.discord import send_alert, send_stale_alert
 from listener.discord_ingest import run_ingest
 from listener.restock import run_restock_watch
@@ -18,9 +18,7 @@ def _should_run_stale_check() -> bool:
 def _last_hits(conn) -> dict:
     """Most recent alert date (UTC) per watchlist description, from listener_seen_items.
 
-    Every alert inserts a row there, so this is the source of truth for "last hit". The sheet's
-    Last Hit column is display-only: rows added via Discord ingestion used to have no formula
-    there, which made every such card look stale.
+    Every alert inserts a row there, so this is the source of truth for "last hit".
     """
     with conn.cursor() as cur:
         cur.execute(
@@ -53,6 +51,21 @@ def _check_stale(watchlist: list[dict], conn) -> None:
         print(f"Stale alert sent for {len(stale)} card(s)")
 
 
+def _price_limits(row: dict) -> tuple[float, float, float]:
+    """(market, min, max) in dollars. Max % and Min % are shares of Market Price, read as "120.0%".
+
+    A blank Min % means no minimum. Raises ValueError if Market Price or Max % is missing.
+    """
+    def pct(name):
+        return float(str(row.get(name, "")).strip().rstrip("%") or 0) / 100
+
+    market = float(row.get("Market Price") or 0)
+    low, high = round(market * pct("Min %"), 2), round(market * pct("Max %"), 2)
+    if high <= 0:
+        raise ValueError("no upper limit")
+    return market, low, high
+
+
 def run():
     client_id = os.environ["EBAY_CLIENT_ID"]
     client_secret = os.environ["EBAY_CLIENT_SECRET"]
@@ -77,20 +90,10 @@ def run():
             continue
 
         try:
-            max_price = float(row.get("Max Price ($)", 0))
+            market_price, min_price, max_price = _price_limits(row)
         except (ValueError, TypeError):
-            print(f"Skipping '{description}': invalid max price")
+            print(f"Skipping '{description}': needs a Market Price and Max %")
             continue
-
-        try:
-            min_price = float(row.get("Min Price ($)", 0) or 0)
-        except (ValueError, TypeError):
-            min_price = 0.0
-
-        try:
-            market_price = float(row.get("Market Price", "") or "") if row.get("Market Price", "") else None
-        except (ValueError, TypeError):
-            market_price = None
 
         epid = str(row.get("EPID", "") or "").strip()
         epid_status = str(row.get("EPID Status", "") or "").strip()
@@ -136,19 +139,7 @@ def run():
                 )
             conn.commit()
 
-            ref_price = market_price if market_price else max_price
-            pct_below = round((ref_price - listing["price"]) / ref_price * 100, 1)
-            timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-
-            append_observed_listing(sheet_id, {
-                "timestamp": timestamp,
-                "description": description,
-                "title": listing["title"],
-                "price": listing["price"],
-                "pct_below": pct_below,
-                "item_id": item_id,
-                "url": listing["url"],
-            })
+            pct_below = round((market_price - listing["price"]) / market_price * 100, 1)
             send_alert(description, listing, max_price, pct_below, market_price=market_price)
             print(f"  ✓ New: {listing['title']} @ ${listing['price']:.2f}")
 
