@@ -32,7 +32,7 @@ Steps in order:
 ### 2. P&L Accounting (`pl/`)
 Google Sheets-based P&L. Script: `pl/sync_to_sheets.py`. Runs daily via `pl-ingest.yml` (triggers after analytics ingest). GitHub Action name: **"P&L ingest"** (triggerable manually from Actions tab).
 
-Sheet tabs: **Sales**, **Purchases**, **Ad Fees**, **P&L by Group** (all dates), **P&L <year>** (one per year from 2026, added automatically), **Monthly**, **New Entries**, **WhatNot Shows**. The user's own tabs **Waterfall** and **Sheet2** read P&L by Group by column letter and row order: never move its columns or reorder its groups.
+Sheet tabs: **Sales**, **Purchases**, **Ad Fees**, **P&L by Group** (all dates), **P&L <year>** (one per year from 2026, added automatically), **Monthly**, **New Entries**, **WhatNot Shows**. The user's own tabs **Waterfall** and **Sheet2** read P&L by Group by column letter: never move its columns. Its group order follows the Sales tab (newest sale first), so it shifts between syncs, and the hand-typed Open/Closed statuses beside the list in Sheet2 do not move with it.
 
 #### Column schemas (current)
 - **Sales**: `order_date | title | gross_sale | net_payout | shipping_cost | order_id | ebay_order_id | listing_id | group | source`

@@ -1155,6 +1155,7 @@ def write_monthly_tab(doc: gspread.Spreadsheet) -> None:
     ws.clear()
     ws.update(headers + rows, "A1", value_input_option="USER_ENTERED")
     _reset_header_format(ws)
+    ws.format("B2:H", {"numberFormat": {"type": "CURRENCY", "pattern": "$#,##0.00;-$#,##0.00"}})
 
 
 # ── Entrypoint ────────────────────────────────────────────────────────────────
