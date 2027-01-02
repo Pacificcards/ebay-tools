@@ -34,6 +34,8 @@ def _alert_lines(listing: dict, max_price: float, pct_below: float, market_price
     listed_line = f"Listed: {_listed_time_pt(listing['item_creation_date'])}"
 
     direction = "below" if pct_below >= 0 else "above"
+    price, shipping = listing["price"], listing.get("shipping", 0)
+    cost = f"${price + shipping:.2f} (${price:.2f} + ${shipping:.2f} shipping)" if shipping else f"${price:.2f}"
     color = None
     if market_price:
         if pct_below > 5:
@@ -42,9 +44,9 @@ def _alert_lines(listing: dict, max_price: float, pct_below: float, market_price
             emoji, color = "🔴", _COLOR_RED
         else:
             emoji, color = "🟡", _COLOR_YELLOW
-        price_line = f"${listing['price']:.2f} — {emoji} {abs(pct_below)}% {direction} market (${market_price:.2f})"
+        price_line = f"{cost} — {emoji} {abs(pct_below)}% {direction} market (${market_price:.2f})"
     else:
-        price_line = f"${listing['price']:.2f} — {abs(pct_below)}% {direction} your ${max_price:.2f} target"
+        price_line = f"{cost} — {abs(pct_below)}% {direction} your ${max_price:.2f} target"
 
     return price_line, f"{listed_line} · {seller_line}", color
 

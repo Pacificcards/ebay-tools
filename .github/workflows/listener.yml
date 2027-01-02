@@ -23,5 +23,6 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_WATCHLIST_CHANNEL_ID: ${{ secrets.DISCORD_WATCHLIST_CHANNEL_ID }}
+          SHIP_TO_ZIP: ${{ secrets.SHIP_TO_ZIP }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python -m listener.main

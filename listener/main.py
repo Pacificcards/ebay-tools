@@ -3,6 +3,7 @@ from datetime import datetime, timezone, timedelta
 
 from shared.db import get_connection
 from listener.ebay import get_app_token, search_listings_by_epid, search_listings_by_keyword
+from listener.card_filter import check_listing
 from listener.epid_resolver import resolve_epid
 from listener.sheets import load_watchlist, update_epid_in_sheet
 from listener.discord import send_alert, send_stale_alert
@@ -133,15 +134,29 @@ def run():
                 cur.execute("SELECT 1 FROM listener_seen_items WHERE item_id = %s", (item_id,))
                 if cur.fetchone():
                     continue
+
+            try:
+                shipping, reason = check_listing(token, listing, row, min_price, max_price)
+            except Exception as e:  # not marked as seen, so the next run tries it again
+                print(f"  Could not check {item_id}: {e}")
+                continue
+
+            with conn.cursor() as cur:
+                # Skipped listings are stored without a description: _last_hits counts only alerts
                 cur.execute(
                     "INSERT INTO listener_seen_items (item_id, watchlist_description) VALUES (%s, %s) ON CONFLICT DO NOTHING",
-                    (item_id, description),
+                    (item_id, None if reason else description),
                 )
             conn.commit()
+            if reason:
+                print(f"  ✗ Filtered: {listing['title']} @ ${listing['price']:.2f}: {reason}")
+                continue
 
-            pct_below = round((market_price - listing["price"]) / market_price * 100, 1)
+            listing["shipping"] = shipping
+            total = listing["price"] + shipping
+            pct_below = round((market_price - total) / market_price * 100, 1)
             send_alert(description, listing, max_price, pct_below, market_price=market_price)
-            print(f"  ✓ New: {listing['title']} @ ${listing['price']:.2f}")
+            print(f"  ✓ New: {listing['title']} @ ${listing['price']:.2f} + ${shipping:.2f} shipping")
 
     if _should_run_stale_check():
         print("Running stale market price check...")

@@ -14,7 +14,8 @@ Uses the eBay Browse API with application-only auth — no user OAuth required.
 2. For each active row, resolves the eBay Product ID (EPID) if not already stored
 3. Searches Browse API for listings between Min % and Max % of Market Price
 4. Deduplicates against `listener_seen_items` in Supabase
-5. Sends a Discord alert for each new find
+5. Opens each new listing and skips it unless it is the right card number, raw, English and Near Mint, with price + shipping to Los Angeles inside the limits (`listener/card_filter.py`)
+6. Sends a Discord alert for each new find
 
 ---
 
